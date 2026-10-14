@@ -1,9 +1,10 @@
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Zap, ArrowUpRight, TrendingUp, Info, Briefcase, ChevronRight, Activity, TrendingDown, Minus } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import type { OrganisationProfile } from "../../lib/auth"
+import { organisationService } from "../../lib/api/services/organisationService"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts'
 
 type TrendDirection = 'up' | 'down' | 'stable'
@@ -28,9 +29,12 @@ export function FutureSkillSignals() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>("All")
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null)
+  const [remoteData, setRemoteData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getFutureSkills().then(setRemoteData).catch((reason) => setError(reason instanceof Error ? reason.message : 'Future skill signals unavailable')) }, [])
 
   // Deterministic demo data generation based on industry
-  const signals = useMemo<SkillSignal[]>(() => {
+  const fallbackSignals = useMemo<SkillSignal[]>(() => {
     if (!orgProfile) return []
     const isTech = orgProfile.industry === "Technology"
     const isHealthcare = orgProfile.industry === "Healthcare"
@@ -134,6 +138,8 @@ export function FutureSkillSignals() {
 
     return baseSignals;
   }, [orgProfile])
+  const signals = useMemo<SkillSignal[]>(() => remoteData ? (remoteData.signals || []).map((item: any) => ({ id: item.skillId, skill: item.skill, category: item.domain, trend: item.trend === 'up' ? 'up' : item.trend === 'down' ? 'down' : 'stable', growth: item.confidence ? Math.round(item.confidence * 100) : 0, confidence: item.confidence ? Math.round(item.confidence * 100) : 0, relatedRoles: item.relatedRoles || [], reason: item.rationale, recommendedAction: 'Use this reference signal in workforce planning.', historicalData: [] })) : [], [remoteData])
+  void fallbackSignals
 
   const categories = useMemo(() => {
     const cats = new Set(signals.map(s => s.category))
@@ -173,12 +179,12 @@ export function FutureSkillSignals() {
     })
   }, [signals])
 
-  if (!orgProfile) {
+  if (!orgProfile || !remoteData) {
     return (
       <div className="p-8 max-w-7xl mx-auto w-full flex justify-center items-center h-64">
         <div className="animate-pulse flex flex-col items-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Initializing Predictive Engine...</p>
+          <p className="text-muted-foreground">{error || 'Initializing Predictive Engine...'}</p>
         </div>
       </div>
     )

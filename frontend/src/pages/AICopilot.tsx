@@ -2,8 +2,10 @@ import { useState, useEffect, useRef } from "react"
 import { motion } from "framer-motion"
 import { Sparkles, Send, User, Bot, Command, Target, BookOpen, ArrowRight, Trash2, Activity } from "lucide-react"
 import { Link } from "react-router-dom"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
+import { careerService } from "../lib/api/services/careerService"
+import { marketService } from "../lib/api/services/marketService"
 
 import { 
   loadCopilotState, 
@@ -12,33 +14,76 @@ import {
   generateId, 
   simulateCopilotResponse,
   type CopilotMessage,
-  type CopilotState
+  type CopilotState,
+  type CopilotContext
 } from "../lib/data/copilot"
 
 export function AICopilot() {
   const { profile, individualSession } = useAuth()
   const userProfile = (profile as UserProfile) || {}
-  const targetCareer = userProfile.targetCareer || "Senior Role"
-  const userDomain = userProfile.careerDomain || "Technology"
+  const targetCareer = userProfile.targetCareer || ""
+  const targetCareerLabel = targetCareer || "your selected career"
+  const userDomain = userProfile.careerDomain || ""
+  const userDomainLabel = userDomain || "your current domain"
   const accountId = individualSession?.accountId || "demo"
 
-  const [copilotState, setCopilotState] = useState<CopilotState>({ messages: [] })
+  const [copilotState, setCopilotState] = useState<CopilotState>(() => loadCopilotState(accountId))
   const [inputValue, setInputValue] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [careerMatchScore, setCareerMatchScore] = useState<number | null>(null)
+  const [marketProviderStatus, setMarketProviderStatus] = useState<string | undefined>(undefined)
+  const [copilotContext, setCopilotContext] = useState<CopilotContext>({})
+  const [contextError, setContextError] = useState<string | null>(null)
   
   const messagesEndRef = useRef<HTMLDivElement>(null)
-
-  // Load state on mount
-  useEffect(() => {
-    if (accountId) {
-      setCopilotState(loadCopilotState(accountId))
-    }
-  }, [accountId])
 
   // Scroll to bottom when messages change or loading state changes
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [copilotState.messages, isLoading])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!userProfile.targetCareer) {
+      return () => { cancelled = true }
+    }
+
+    const context = { targetCareer, careerDomain: userDomain, skills: userProfile.skills || [] }
+    Promise.allSettled([
+      careerService.getCareerRecommendations(context),
+      careerService.getSkillGaps(context),
+      careerService.getNextBestMoves(context),
+      careerService.getLearningRoadmap(context),
+      careerService.getProjectTemplates(context),
+    ]).then(([careersResult, gapsResult, movesResult, roadmapResult, projectsResult]) => {
+      if (cancelled) return
+      const careers = careersResult.status === 'fulfilled' ? careersResult.value : []
+      const target = careers.find((career) => (career.role || career.title || '').toLowerCase() === targetCareer.toLowerCase())
+      setCareerMatchScore(target?.matchScore ?? null)
+      setCopilotContext({
+        loading: false,
+        skillGaps: gapsResult.status === 'fulfilled' ? gapsResult.value : [],
+        nextBestMoves: movesResult.status === 'fulfilled' ? movesResult.value : [],
+        roadmapRecommendations: roadmapResult.status === 'fulfilled' ? roadmapResult.value.recommendations : [],
+        projectRecommendations: projectsResult.status === 'fulfilled' ? projectsResult.value : [],
+      })
+      if ([careersResult, gapsResult, movesResult, roadmapResult, projectsResult].some((result) => result.status === 'rejected')) {
+        setContextError('Some profile intelligence is unavailable; responses will use the data that loaded successfully.')
+      }
+    })
+
+    if (userProfile.location) {
+      marketService.getMarketPulse({ city: userProfile.location, career: targetCareer, domain: userDomain })
+        .then((market) => {
+        if (!cancelled) setMarketProviderStatus(market.providerStatus)
+        })
+        .catch(() => {
+          if (!cancelled) setMarketProviderStatus('no_data')
+        })
+    }
+
+    return () => { cancelled = true }
+  }, [targetCareer, userDomain, userProfile.targetCareer, userProfile.location, userProfile.skills])
 
   const handleClear = () => {
     clearCopilotState(accountId)
@@ -64,7 +109,7 @@ export function AICopilot() {
     setIsLoading(true);
 
     try {
-      const response = await simulateCopilotResponse(text, userDomain, targetCareer);
+      const response = await simulateCopilotResponse(text, userDomainLabel, targetCareerLabel, copilotContext);
       const finalMessages = [...newMessages, response];
       const finalState = { messages: finalMessages };
       setCopilotState(finalState);
@@ -124,8 +169,10 @@ export function AICopilot() {
           transition={{ delay: 0.2 }}
           className="text-muted-foreground text-sm max-w-md"
         >
-          Conversational access to your skill matrix and market intelligence engine.
+          Conversational access to your profile evidence, recommendations and source-labelled market context.
         </motion.p>
+        {copilotContext.loading && <p className="text-xs text-muted-foreground mt-2">Loading your profile context…</p>}
+        {contextError && <p className="text-xs text-amber-600 mt-2" role="status">{contextError}</p>}
         
         {copilotState.messages.length > 0 && (
           <button 
@@ -163,7 +210,7 @@ export function AICopilot() {
                   role={msg.role}
                   delay={0.1}
                 >
-                  <MessageContent content={msg.content} targetCareer={targetCareer} />
+                  <MessageContent content={msg.content} targetCareer={targetCareerLabel} matchScore={userProfile.targetCareer ? careerMatchScore : null} marketProviderStatus={userProfile.location ? marketProviderStatus : 'no_data'} />
                 </Message>
               ))
             )}
@@ -193,7 +240,7 @@ export function AICopilot() {
         >
           {/* Suggested Prompts */}
           <div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar px-2">
-            <PromptChip text={`Analyze my skill gap for ${targetCareer}`} onClick={() => handleSend(`Analyze my skill gap for ${targetCareer}`)} icon={<Command className="w-3 h-3" />} />
+            <PromptChip text={`Analyze my skill gap for ${targetCareerLabel}`} onClick={() => handleSend(`Analyze my skill gap for ${targetCareerLabel}`)} icon={<Command className="w-3 h-3" />} />
             <PromptChip text="Generate SQL Learning Sprint" onClick={() => handleSend("Generate SQL Learning Sprint")} />
             <PromptChip text="Suggest my next move" onClick={() => handleSend("Suggest my next move")} />
             <PromptChip text="Review my portfolio" onClick={() => handleSend("Review my portfolio")} />
@@ -254,7 +301,7 @@ function Message({ role, children, delay }: { role: 'user' | 'assistant', childr
   )
 }
 
-function MessageContent({ content, targetCareer }: { content: string, targetCareer: string }) {
+function MessageContent({ content, targetCareer, matchScore, marketProviderStatus }: { content: string, targetCareer: string, matchScore: number | null, marketProviderStatus?: string }) {
   // Parse special tokens
   if (content.includes("[CARD:TARGET_CAREER]")) {
     const textPart = content.replace("[CARD:TARGET_CAREER]", "").trim();
@@ -267,7 +314,9 @@ function MessageContent({ content, targetCareer }: { content: string, targetCare
             </div>
             <div className="flex-1 text-left">
               <h4 className="font-bold text-sm">{targetCareer}</h4>
-              <p className="text-xs text-muted-foreground mt-0.5">92% Match • High Demand (+15%)</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {matchScore == null ? 'Profile match unavailable' : `${Math.round(matchScore)}% Profile Match`} • {marketStatusLabel(marketProviderStatus)}
+              </p>
             </div>
             <Link to="/app/careers" className="px-4 py-2 bg-foreground text-background text-xs font-semibold rounded-lg shrink-0 w-full sm:w-auto text-center hover:bg-foreground/90 transition-colors">
               View Vector
@@ -321,6 +370,13 @@ function MessageContent({ content, targetCareer }: { content: string, targetCare
   )
 }
 
+function marketStatusLabel(status?: string): string {
+  if (status === 'verified_live') return 'Verified market provider'
+  if (status === 'mixed') return 'Mixed provider/reference data'
+  if (status) return 'Reference/simulation market data'
+  return 'Market status unavailable'
+}
+
 function PromptChip({ text, icon, onClick }: { text: string, icon?: React.ReactNode, onClick?: () => void }) {
   return (
     <button 
@@ -332,4 +388,3 @@ function PromptChip({ text, icon, onClick }: { text: string, icon?: React.ReactN
     </button>
   )
 }
-

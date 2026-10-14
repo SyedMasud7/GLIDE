@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Search, Filter, Shield, Activity, TrendingDown, Target, Brain, ArrowRight, Zap, AlertCircle } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import type { OrganisationProfile } from "../../lib/auth"
+import { organisationService } from "../../lib/api/services/organisationService"
 
 export function TalentIntelligence() {
   const { profile } = useAuth()
@@ -12,46 +13,27 @@ export function TalentIntelligence() {
   
   const [searchTerm, setSearchTerm] = useState("")
 
-  // Memoize demo data so it doesn't recalculate unnecessarily
-  const demoData = useMemo(() => {
-    const baseEmployees = orgProfile?.size === "1000-5000" ? 2450 : orgProfile?.size === "5000+" ? 8400 : 350;
-    
-    // Core capabilities based loosely on industry
-    const isTech = orgProfile?.industry === "Technology"
-    const capabilities = isTech ? [
-      { skill: "Cloud Architecture", headcount: Math.floor(baseEmployees * 0.15), proficiency: "Advanced", importance: "Critical", trend: "stable", gap: false },
-      { skill: "Frontend Development", headcount: Math.floor(baseEmployees * 0.22), proficiency: "Advanced", importance: "High", trend: "up", gap: false },
-      { skill: "Machine Learning", headcount: Math.floor(baseEmployees * 0.04), proficiency: "Intermediate", importance: "Critical", trend: "down", gap: true, gapReason: "Demand scaling faster than internal upskilling." },
-      { skill: "Cybersecurity", headcount: Math.floor(baseEmployees * 0.08), proficiency: "Intermediate", importance: "High", trend: "down", gap: true, gapReason: "Recent compliance requirements require advanced proficiency." },
-      { skill: "Product Management", headcount: Math.floor(baseEmployees * 0.12), proficiency: "Advanced", importance: "High", trend: "stable", gap: false }
-    ] : [
-      { skill: "Data Analysis", headcount: Math.floor(baseEmployees * 0.18), proficiency: "Intermediate", importance: "High", trend: "up", gap: false },
-      { skill: "Project Management", headcount: Math.floor(baseEmployees * 0.25), proficiency: "Advanced", importance: "High", trend: "stable", gap: false },
-      { skill: "Digital Transformation", headcount: Math.floor(baseEmployees * 0.05), proficiency: "Beginner", importance: "Critical", trend: "down", gap: true, gapReason: "Strategic shift requires immediate capability boost." },
-      { skill: "Process Automation", headcount: Math.floor(baseEmployees * 0.08), proficiency: "Intermediate", importance: "Medium", trend: "stable", gap: false }
-    ]
+  const [remoteData, setRemoteData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getTalentIntelligence().then(setRemoteData).catch((reason) => setError(reason instanceof Error ? reason.message : 'Talent intelligence unavailable')) }, [])
+  const demoData: any = {
+    workforceSize: '—', coverage: remoteData?.coveragePercent || 0,
+    topStrength: remoteData?.skills?.[0]?.skill || '—', priorityGap: remoteData?.priorityCapabilities?.[0] || '—',
+    capabilities: (remoteData?.skills || []).map((item: any) => ({ skill: item.skill, headcount: item.workforceSharePercent, proficiency: item.concentration, importance: item.coveragePercent < 50 ? 'High' : 'Moderate', gap: item.coveragePercent < 50, gapReason: 'Coverage is below the reference capability baseline.' })),
+  }
 
-    return {
-      workforceSize: baseEmployees,
-      coverage: 76,
-      topStrength: isTech ? "Frontend Development" : "Project Management",
-      priorityGap: isTech ? "Machine Learning" : "Digital Transformation",
-      capabilities
-    }
-  }, [orgProfile])
-
-  if (!orgProfile) {
+  if (!orgProfile || (!remoteData && !error)) {
     return (
       <div className="p-8 max-w-7xl mx-auto w-full flex justify-center items-center h-64">
         <div className="animate-pulse flex flex-col items-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Loading Talent Intelligence...</p>
+          <p className="text-muted-foreground">{error || 'Loading Talent Intelligence...'}</p>
         </div>
       </div>
     )
   }
 
-  const filteredCapabilities = demoData.capabilities.filter(c => 
+  const filteredCapabilities = demoData.capabilities.filter((c: any) =>
     c.skill.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
@@ -84,7 +66,7 @@ export function TalentIntelligence() {
 
       {/* OVERVIEW STATS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard title="Total Tracked Workforce" value={demoData.workforceSize.toLocaleString()} icon={<Activity />} />
+        <StatCard title="Tracked Workforce" value={demoData.workforceSize} icon={<Activity />} />
         <StatCard title="Skill Coverage" value={`${demoData.coverage}%`} icon={<Shield />} />
         <StatCard title="Top Strength" value={demoData.topStrength} icon={<Zap />} />
         <StatCard title="Priority Gap" value={demoData.priorityGap} icon={<TrendingDown />} alert />
@@ -115,7 +97,7 @@ export function TalentIntelligence() {
               ESTIMATE
             </div>
             <AnimatePresence>
-              {filteredCapabilities.length > 0 ? filteredCapabilities.map((cap, i) => (
+              {filteredCapabilities.length > 0 ? filteredCapabilities.map((cap: any, i: number) => (
                 <motion.div 
                   key={cap.skill} 
                   initial={{ opacity: 0, y: 10 }} 
@@ -131,7 +113,7 @@ export function TalentIntelligence() {
                     <div>
                       <h3 className="font-semibold text-lg">{cap.skill}</h3>
                       <p className="text-sm text-muted-foreground flex items-center gap-2">
-                        <span>{cap.headcount.toLocaleString()} individuals</span>
+                        <span>{cap.headcount}% anonymized share</span>
                         <span className="w-1 h-1 rounded-full bg-border"></span>
                         <span className="font-medium">{cap.proficiency} Proficiency</span>
                       </p>
@@ -167,7 +149,7 @@ export function TalentIntelligence() {
             </h3>
             
             <div className="space-y-5">
-              {demoData.capabilities.filter(c => c.gap).map((gapItem, idx) => (
+              {demoData.capabilities.filter((c: any) => c.gap).map((gapItem: any, idx: number) => (
                 <div key={idx} className="pb-4 border-b border-border last:border-0 last:pb-0">
                   <div className="flex justify-between items-center mb-2">
                     <span className="font-semibold text-orange-600">{gapItem.skill}</span>
@@ -179,7 +161,7 @@ export function TalentIntelligence() {
                 </div>
               ))}
               
-              {demoData.capabilities.filter(c => c.gap).length === 0 && (
+              {demoData.capabilities.filter((c: any) => c.gap).length === 0 && (
                 <p className="text-sm text-muted-foreground">No critical capability gaps identified at this time.</p>
               )}
             </div>
@@ -197,7 +179,7 @@ export function TalentIntelligence() {
   )
 }
 
-function StatCard({ title, value, icon, alert }: { title: string, value: string, icon: React.ReactNode, alert?: boolean }) {
+function StatCard({ title, value, icon, alert }: { title: string, value: string | number, icon: React.ReactNode, alert?: boolean }) {
   return (
     <div className={`p-5 rounded-2xl border ${alert ? 'border-orange-200 bg-orange-50/30' : 'border-border bg-card'} relative overflow-hidden`}>
       <div className="absolute top-2 right-2 bg-blue-50 text-blue-700 text-[8px] font-bold px-1 py-0.5 rounded-sm uppercase tracking-wider border border-blue-200">

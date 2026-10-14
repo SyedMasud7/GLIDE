@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
+import { careerService } from "../lib/api/services/careerService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
 import { BookOpen, CheckCircle, Circle, PlayCircle, Loader2, ChevronDown, ChevronUp, Clock, Target, AlertCircle } from "lucide-react"
+import { formatPercent } from "../lib/format"
 
 interface Module {
   id: string;
@@ -20,155 +23,47 @@ interface Phase {
   modules: Module[];
 }
 
-const getDomainRoadmap = (domain: string): Phase[] => {
-  const isTech = domain === 'Technology' || domain === 'Engineering' || domain === 'AI/Data';
-  
-  return [
-    { 
-      id: "p1",
-      title: "Foundation",
-      description: `Core principles and fundamental concepts for ${domain}.`,
-      modules: [
-        { 
-          id: "m1", 
-          title: isTech ? "Systems Thinking" : "Industry Fundamentals", 
-          topic: isTech ? "Architecture" : "Business Context",
-          purpose: "Understand the core building blocks and high-level concepts.",
-          estimatedEffort: "2 weeks",
-          status: 'in-progress' 
-        },
-        { 
-          id: "m2", 
-          title: "Analytical Problem Solving", 
-          topic: "Critical Thinking",
-          purpose: "Develop frameworks to approach complex problems systematically.",
-          estimatedEffort: "1 week",
-          status: 'not-started' 
-        }
-      ] 
-    },
-    { 
-      id: "p2",
-      title: "Core Skills",
-      description: `Essential technical and domain-specific skills for ${domain} roles.`,
-      modules: [
-        { 
-          id: "m3", 
-          title: isTech ? "Programming & Logic" : "Domain Mastery", 
-          topic: "Execution",
-          purpose: "Hands-on application of core methodologies.",
-          estimatedEffort: "4 weeks",
-          status: 'locked' 
-        },
-        { 
-          id: "m4", 
-          title: "Tooling & Infrastructure", 
-          topic: "Environment",
-          purpose: "Master the standard tools of the trade.",
-          estimatedEffort: "3 weeks",
-          status: 'locked' 
-        }
-      ] 
-    },
-    { 
-      id: "p3",
-      title: "Applied Skills",
-      description: "Putting theory into practice through complex scenarios.",
-      modules: [
-        { 
-          id: "m5", 
-          title: "Real-world Simulation", 
-          topic: "Practical Application",
-          purpose: "Solve a simulated end-to-end industry problem.",
-          estimatedEffort: "3 weeks",
-          status: 'locked' 
-        },
-        { 
-          id: "m6", 
-          title: "Cross-functional Collaboration", 
-          topic: "Soft Skills",
-          purpose: "Learn to work effectively with adjacent teams.",
-          estimatedEffort: "1 week",
-          status: 'locked' 
-        }
-      ] 
-    },
-    { 
-      id: "p4",
-      title: "Portfolio",
-      description: "Building tangible evidence of your capabilities.",
-      modules: [
-        { 
-          id: "m7", 
-          title: "Capstone Project", 
-          topic: "Showcase",
-          purpose: "Create a comprehensive project demonstrating mastery.",
-          estimatedEffort: "4 weeks",
-          status: 'locked' 
-        }
-      ] 
-    },
-    { 
-      id: "p5",
-      title: "Certification",
-      description: "Validating your skills against industry standards.",
-      modules: [
-        { 
-          id: "m8", 
-          title: "Exam Preparation", 
-          topic: "Validation",
-          purpose: "Review and synthesize knowledge for certification.",
-          estimatedEffort: "2 weeks",
-          status: 'locked' 
-        }
-      ] 
-    },
-    { 
-      id: "p6",
-      title: "Career Readiness",
-      description: "Final preparations for transition or advancement.",
-      modules: [
-        { 
-          id: "m9", 
-          title: "Interview Prep & Networking", 
-          topic: "Career Growth",
-          purpose: "Optimize profile and practice articulating value.",
-          estimatedEffort: "Ongoing",
-          status: 'locked' 
-        }
-      ] 
-    }
-  ];
-};
-
 export function LearningRoadmap() {
-  const { profile, individualSession } = useAuth()
+  const { profile } = useAuth()
   const userProfile = profile as UserProfile
 
-  const domain = userProfile?.careerDomain || 'Technology';
+  const domain = userProfile?.careerDomain || '';
 
-  const [phases, setPhases] = useState<Phase[]>(() => {
-    const accountId = individualSession?.accountId || 'default';
-    const saved = localStorage.getItem(`glide_roadmap_${accountId}`);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      } catch {
-        console.warn("Failed to parse roadmap data");
-      }
-    }
-    return getDomainRoadmap(domain);
-  })
+  const [phases, setPhases] = useState<Phase[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   // Track which phase is expanded (only one at a time for simplicity, or an array for multiple)
-  const [expandedPhaseId, setExpandedPhaseId] = useState<string | null>(phases[0]?.id || null);
+  const [expandedPhaseId, setExpandedPhaseId] = useState<string | null>(null);
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
 
   useEffect(() => {
-    const accountId = individualSession?.accountId || 'default';
-    localStorage.setItem(`glide_roadmap_${accountId}`, JSON.stringify(phases));
-  }, [phases, individualSession]);
+    if (!userProfile?.targetCareer) {
+      return
+    }
+    let cancelled = false;
+    careerService.getLearningRoadmap({ targetCareer: userProfile?.targetCareer, careerDomain: userProfile?.careerDomain, skills: userProfile?.skills || [] })
+      .then((roadmap) => {
+        if (cancelled) return;
+        setError(null);
+        const modules: Module[] = roadmap.recommendations.map((item: any) => ({
+          id: item.id,
+          title: item.title,
+          topic: item.type,
+          purpose: item.description,
+          estimatedEffort: item.effort || 'Self-paced',
+          status: item.status === 'completed' ? 'completed' : item.status === 'started' ? 'in-progress' : 'not-started',
+        }));
+        const nextPhases = modules.length ? [{ id: 'learning', title: 'Recommended learning', description: `Backend recommendations for ${roadmap.title || domain}.`, modules }] : [];
+        setPhases(nextPhases);
+        setExpandedPhaseId(nextPhases[0]?.id || null);
+      })
+      .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Learning recommendations unavailable') })
+      .finally(() => { if (!cancelled) setIsLoading(false) });
+    return () => { cancelled = true };
+  }, [domain, userProfile?.careerDomain, userProfile?.targetCareer, userProfile?.skills]);
+
+  if (!userProfile?.targetCareer) return <ChooseTargetCareer message="Your roadmap is built from the same target career used by readiness and skill gaps." />
 
   const calculateProgress = (modules: Module[]) => {
     if (modules.length === 0) return 0;
@@ -176,12 +71,18 @@ export function LearningRoadmap() {
     return Math.round((completed / modules.length) * 100);
   };
 
-  const handleModuleAction = (phaseId: string, moduleId: string, currentStatus: string) => {
+  const handleModuleAction = async (phaseId: string, moduleId: string, currentStatus: string) => {
+    if (currentStatus === 'locked') return;
+    const nextStatus: Module['status'] = currentStatus === 'in-progress' ? 'completed' : currentStatus === 'completed' ? 'not-started' : 'in-progress';
+    const backendStatus = nextStatus === 'completed' ? 'completed' : nextStatus === 'in-progress' ? 'started' : 'recommended';
+    try {
+      await careerService.updateLearningStatus(moduleId, backendStatus);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to update learning recommendation');
+      return;
+    }
     setPhases(currentPhases => {
-      let nextStatus: Module['status'] = 'in-progress';
-      if (currentStatus === 'in-progress') nextStatus = 'completed';
-      if (currentStatus === 'completed') nextStatus = 'not-started';
-
       const updatedPhases = currentPhases.map(p => {
         if (p.id === phaseId) {
           return {
@@ -198,22 +99,6 @@ export function LearningRoadmap() {
         }
         return p;
       });
-
-      // Unlock logic: If all modules in all previous phases are completed, unlock the next phase's modules
-      let allPreviousCompleted = true;
-      for (let i = 0; i < updatedPhases.length; i++) {
-        const phase = updatedPhases[i];
-        
-        if (allPreviousCompleted) {
-          // Unlock any locked module in current phase if we are allowed to be here
-          phase.modules = phase.modules.map(m => m.status === 'locked' ? { ...m, status: 'not-started' } : m);
-        }
-
-        const phaseCompleted = phase.modules.every(m => m.status === 'completed');
-        if (!phaseCompleted) {
-          allPreviousCompleted = false;
-        }
-      }
 
       return updatedPhases;
     });
@@ -253,7 +138,7 @@ export function LearningRoadmap() {
             </div>
             <div className="text-xs font-semibold bg-primary/10 text-primary px-3 py-1 rounded-full flex items-center gap-2">
               <AlertCircle className="w-3 h-3" />
-              SIMULATED ROADMAP
+              BACKEND RECOMMENDATIONS
             </div>
           </motion.div>
           <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="text-3xl md:text-4xl font-bold tracking-tight">
@@ -268,9 +153,13 @@ export function LearningRoadmap() {
             <div className="flex-1 h-3 bg-muted rounded-full overflow-hidden">
               <div className="h-full bg-primary transition-all duration-700" style={{ width: `${overallProgress}%` }} />
             </div>
-            <div className="font-bold text-lg">{overallProgress}%</div>
+            <div className="font-bold text-lg">{formatPercent(overallProgress)}</div>
           </motion.div>
         </header>
+
+        {error && <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        {isLoading && <p className="mb-6 text-sm text-muted-foreground">Loading your learning recommendations…</p>}
+        {!isLoading && !error && phases.length === 0 && <p className="mb-6 text-sm text-muted-foreground">No learning recommendations were returned for this profile yet.</p>}
 
         <div className="space-y-4">
           {phases.map((phase, i) => {

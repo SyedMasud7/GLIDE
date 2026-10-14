@@ -2,37 +2,55 @@ import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Briefcase, TrendingUp, AlertTriangle, ChevronRight, CheckCircle2, Target, Info } from "lucide-react"
 import { CursorGlow } from "../components/effects/CursorGlow"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import { careerService } from "../lib/api/services/careerService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
 import type { Career, CareerContext } from "../lib/types/domain"
+import { formatPercent } from "../lib/format"
 
 export function CareerExplorer() {
   const { profile } = useAuth()
+  const userProfile = profile as any
+  const targetCareer = userProfile?.targetCareer
+  const careerDomain = userProfile?.careerDomain
+  const skills = userProfile?.skills
   const [careers, setCareers] = useState<Career[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   
   useEffect(() => {
     async function load() {
-      const userProfile = profile as any;
+      setIsLoading(true)
+      setError(null)
+      if (!targetCareer) return
       const context: CareerContext = {
-        skills: userProfile?.skills || [],
-        targetCareer: userProfile?.targetCareer,
-        careerDomain: userProfile?.careerDomain,
+        skills: skills || [],
+        targetCareer,
+        careerDomain,
       }
       
-      const results = await careerService.getCareerRecommendations(context)
-      setCareers(results)
-      if (results.length > 0) {
-        setSelectedId(results[0].id)
+      try {
+        const results = await careerService.getCareerRecommendations(context)
+        setCareers(results)
+        setSelectedId(results[0]?.id || null)
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Career recommendations unavailable')
+      } finally {
+        setIsLoading(false)
       }
     }
     load()
-  }, [profile])
+  }, [targetCareer, careerDomain, skills])
   
   const selectedCareer = careers.find(c => c.id === selectedId) || careers[0]
 
-  if (!selectedCareer) {
+  if (isLoading) {
     return <div className="p-8">Loading recommendations...</div>
+  }
+  if (error || !selectedCareer) {
+    if (!userProfile?.targetCareer) return <ChooseTargetCareer />
+    return <div className="p-8 text-sm text-muted-foreground">{error || 'No career recommendations were returned for this profile yet.'}</div>
   }
 
   return (
@@ -285,7 +303,7 @@ function CareerListItem({ career, isSelected, onClick, delay }: any) {
         </div>
         <div className="flex flex-col items-end">
           <div className={`text-lg font-bold font-mono ${isSelected ? 'text-primary' : 'text-muted-foreground group-hover:text-primary transition-colors'}`}>
-            {career.matchScore}%
+            {formatPercent(career.matchScore)}
           </div>
         </div>
       </div>

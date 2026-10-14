@@ -1,12 +1,13 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Check, UploadCloud, FileText, ChevronRight, ArrowRight, Compass, Target, RefreshCw, Sparkles } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../lib/auth"
-
+import { useAuth } from "../lib/useAuth"
+import { DOMAINS } from "../lib/data/taxonomy"
+import { resumeService } from "../lib/api/services/resumeService"
 
 export function Onboarding() {
-  const { updateIndividualProfile, completeIndividualOnboarding } = useAuth();
+  const { updateIndividualProfile, refreshProfiles, completeIndividualOnboarding } = useAuth();
   const [step, setStep] = useState(1);
   const navigate = useNavigate();
 
@@ -34,11 +35,18 @@ export function Onboarding() {
       <main className="flex-1 flex items-center justify-center p-6">
         <div className="max-w-2xl w-full">
           <AnimatePresence mode="wait">
-            {step === 1 && <ProfileStep key="step1" onNext={(name) => { updateIndividualProfile({ name }); nextStep(); }} />}
-            {step === 2 && <JourneyStep key="step2" onNext={(journey) => { updateIndividualProfile({ journey }); nextStep(); }} />}
-            {step === 3 && <AcademicStep key="step3" onNext={(major) => { updateIndividualProfile({ major }); nextStep(); }} />}
-            {step === 4 && <InterestsStep key="step4" onNext={(interests, careerDomain) => { updateIndividualProfile({ interests, careerDomain }); nextStep(); }} />}
-            {step === 5 && <ResumeStep key="step5" onNext={() => { updateIndividualProfile({ resumeProcessed: true }); nextStep(); }} />}
+            {step === 1 && <ProfileStep key="step1" onNext={async (name) => { await updateIndividualProfile({ name }); nextStep(); }} />}
+            {step === 2 && <JourneyStep key="step2" onNext={async (journey) => { await updateIndividualProfile({ journey }); nextStep(); }} />}
+            {step === 3 && <AcademicStep key="step3" onNext={async (major) => { await updateIndividualProfile({ major }); nextStep(); }} />}
+            {step === 4 && <InterestsStep key="step4" onNext={async (interests, careerDomain) => { await updateIndividualProfile({ interests, careerDomain }); nextStep(); }} />}
+            {step === 5 && <ResumeStep key="step5" onNext={async (file) => {
+              if (file) {
+                const uploaded = await resumeService.upload(file);
+                await resumeService.analyze(uploaded.resumeId);
+                await refreshProfiles();
+              }
+              nextStep();
+            }} />}
             {step === 6 && <AnalysisStep key="step6" onNext={nextStep} />}
             {step === 7 && <CompletionStep key="step7" onComplete={handleComplete} />}
           </AnimatePresence>
@@ -48,8 +56,8 @@ export function Onboarding() {
   )
 }
 
-function ProfileStep({ onNext }: { onNext: (name: string) => void }) {
-  const [name, setName] = useState("Syed")
+function ProfileStep({ onNext }: { onNext: (name: string) => Promise<void> }) {
+  const [name, setName] = useState("")
   
   return (
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
@@ -76,7 +84,7 @@ function ProfileStep({ onNext }: { onNext: (name: string) => void }) {
   )
 }
 
-function JourneyStep({ onNext }: { onNext: (journey: string) => void }) {
+function JourneyStep({ onNext }: { onNext: (journey: string) => Promise<void> }) {
   const journeys = [
     { id: 'target', title: 'I know my target career', icon: Target },
     { id: 'discover', title: 'Help me discover a career', icon: Compass },
@@ -107,7 +115,7 @@ function JourneyStep({ onNext }: { onNext: (journey: string) => void }) {
   )
 }
 
-function AcademicStep({ onNext }: { onNext: (major: string) => void }) {
+function AcademicStep({ onNext }: { onNext: (major: string) => Promise<void> }) {
   const [major, setMajor] = useState("")
 
   return (
@@ -135,22 +143,14 @@ function AcademicStep({ onNext }: { onNext: (major: string) => void }) {
   )
 }
 
-function InterestsStep({ onNext }: { onNext: (interests: string[], careerDomain: string) => void }) {
+function InterestsStep({ onNext }: { onNext: (interests: string[], careerDomain: string) => Promise<void> }) {
   const [selected, setSelected] = useState<string[]>([])
   
   const toggle = (interest: string) => {
     setSelected(prev => prev.includes(interest) ? prev.filter(i => i !== interest) : [...prev, interest])
   }
 
-  const DOMAINS = [
-    "Technology & Engineering",
-    "Data & AI",
-    "Design & User Experience",
-    "Product Management",
-    "Marketing & Growth",
-    "Sales & Revenue",
-    "Operations & Strategy"
-  ]
+
 
   return (
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
@@ -180,22 +180,61 @@ function InterestsStep({ onNext }: { onNext: (interests: string[], careerDomain:
   )
 }
 
-function ResumeStep({ onNext }: { onNext: () => void }) {
+function ResumeStep({ onNext }: { onNext: (file?: File) => Promise<void> }) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const chooseFile = (nextFile?: File) => {
+    if (!nextFile) return
+    setError(null)
+    setFile(nextFile)
+  }
+
+  const process = async () => {
+    setIsProcessing(true)
+    setError(null)
+    try {
+      await onNext(file || undefined)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Resume processing failed. Please try again.")
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
   return (
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
       <h1 className="text-3xl font-bold tracking-tight mb-2">Upload Resume (Optional)</h1>
       <p className="text-muted-foreground mb-8">GLIDE will identify your unique strengths, transferrable skills, and potential.</p>
       
-      <div className="border-2 border-dashed border-border rounded-xl p-12 flex flex-col items-center justify-center text-center bg-card/50 hover:bg-card hover:border-primary/50 transition-colors cursor-pointer mb-8">
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        className="sr-only"
+        onChange={(event) => chooseFile(event.target.files?.[0])}
+      />
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => inputRef.current?.click()}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") inputRef.current?.click() }}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => { event.preventDefault(); chooseFile(event.dataTransfer.files?.[0]) }}
+        className="border-2 border-dashed border-border rounded-xl p-12 flex flex-col items-center justify-center text-center bg-card/50 hover:bg-card hover:border-primary/50 transition-colors cursor-pointer mb-8"
+      >
         <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
           <UploadCloud className="w-6 h-6 text-primary" />
         </div>
-        <p className="font-medium text-foreground mb-1">Click to upload or drag and drop</p>
+        <p className="font-medium text-foreground mb-1">{file ? file.name : "Click to upload or drag and drop"}</p>
         <p className="text-sm text-muted-foreground">PDF or DOCX (max 5MB)</p>
       </div>
       
-      <button onClick={onNext} className="h-10 px-6 rounded-md bg-primary text-primary-foreground font-medium flex items-center gap-2">
-        Process Information <ChevronRight className="w-4 h-4" />
+      {error && <p className="mb-4 text-sm text-red-600" role="alert">{error}</p>}
+      <button onClick={() => void process()} disabled={isProcessing} className="h-10 px-6 rounded-md bg-primary text-primary-foreground font-medium flex items-center gap-2 disabled:opacity-50">
+        {isProcessing ? "Processing..." : "Process Information"} <ChevronRight className="w-4 h-4" />
       </button>
     </motion.div>
   )

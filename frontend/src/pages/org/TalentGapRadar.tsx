@@ -1,9 +1,10 @@
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Target, AlertTriangle, Info, Briefcase, ChevronRight, Activity, Zap, CheckCircle2, Navigation } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import type { OrganisationProfile } from "../../lib/auth"
+import { organisationService } from "../../lib/api/services/organisationService"
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip as RechartsTooltip, Legend } from 'recharts'
 
 type GapSeverity = 'Critical' | 'High' | 'Moderate' | 'Healthy'
@@ -36,8 +37,11 @@ export function TalentGapRadar() {
 
   const [selectedGapId, setSelectedGapId] = useState<string | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<string>("All")
+  const [remoteData, setRemoteData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getTalentGapRadar().then(setRemoteData).catch((reason) => setError(reason instanceof Error ? reason.message : 'Talent gap data unavailable')) }, [])
 
-  const gaps = useMemo<GapSignal[]>(() => {
+  const fallbackGaps = useMemo<GapSignal[]>(() => {
     if (!orgProfile) return []
     const isTech = orgProfile.industry === "Technology"
     const isHealthcare = orgProfile.industry === "Healthcare"
@@ -76,6 +80,8 @@ export function TalentGapRadar() {
       }
     })
   }, [orgProfile])
+  const gaps = useMemo<GapSignal[]>(() => remoteData ? (remoteData.gaps || []).map((item: any) => ({ id: item.capability, skill: item.capability, category: item.category, currentCapability: item.currentLevel, requiredCapability: item.requiredLevel, gapScore: item.gap, severity: item.severity, affectedRoles: item.relatedRoles || [], trend: 'stable', recommendedAction: item.recommendedActionCategory, reason: 'Deterministic anonymized reference gap.' })) : [], [remoteData])
+  void fallbackGaps
 
   const categories = useMemo(() => {
     const cats = new Set(gaps.map(g => g.category))
@@ -105,12 +111,12 @@ export function TalentGapRadar() {
     }))
   }, [filteredGaps])
 
-  if (!orgProfile) {
+  if (!orgProfile || !remoteData) {
     return (
       <div className="p-8 max-w-7xl mx-auto w-full flex justify-center items-center h-64">
         <div className="animate-pulse flex flex-col items-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Initializing Radar Analysis...</p>
+          <p className="text-muted-foreground">{error || 'Initializing Radar Analysis...'}</p>
         </div>
       </div>
     )

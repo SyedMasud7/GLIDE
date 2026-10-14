@@ -1,49 +1,36 @@
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Award, ShieldCheck, ExternalLink, Bookmark, BookmarkCheck, X, Loader2, RefreshCw } from "lucide-react"
-import { useAuth } from "../lib/auth"
-import { loadCertificationState, saveCertificationState } from "../lib/data/certifications"
-import type { Certification, CertificationState } from "../lib/data/certifications"
+import { useAuth } from "../lib/useAuth"
+import { careerService } from "../lib/api/services/careerService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
+import { formatPercent } from "../lib/format"
 
 export function CertificationIntelligence() {
-  const { individualProfile, individualSession } = useAuth()
-  const accountId = individualSession?.accountId || individualProfile?.name || "demo"
-  const domain = individualProfile?.careerDomain || "Technology"
-  const targetCareer = individualProfile?.targetCareer || "Frontend Engineer"
+  const { individualProfile } = useAuth()
+  const domain = individualProfile?.careerDomain || ""
+  const targetCareer = individualProfile?.targetCareer || ""
 
-  const [state, setState] = useState<CertificationState>({ certifications: [] })
+  const [state, setState] = useState<{ certifications: any[] }>({ certifications: [] })
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    // Simulate network delay for demo
-    setIsLoading(true)
-    const timer = setTimeout(() => {
-      setState(loadCertificationState(accountId, domain, targetCareer))
-      setIsLoading(false)
-    }, 800)
-    return () => clearTimeout(timer)
-  }, [accountId, domain, targetCareer])
+    if (!targetCareer) {
+      return
+    }
+    careerService.getCertifications({ targetCareer, careerDomain: domain, skills: individualProfile?.skills || [] }).then((items) => setState({ certifications: items.map((item) => ({ ...item, title: item.name, matchScore: item.relevance || 0, impact: item.trending ? 'High relevance' : 'Relevant', timeEstimate: item.duration, why: item.reason || `Related skills: ${item.skills.join(', ') || 'Profile evidence'}`, status: 'highly-recommended' })) })).catch((reason) => setError(reason instanceof Error ? reason.message : 'Certification recommendations unavailable')).finally(() => setIsLoading(false))
+  }, [domain, targetCareer, individualProfile?.skills])
 
-  const handleUpdateStatus = (certId: string, status: Certification["status"]) => {
-    setState(prev => {
-      const updated = {
-        certifications: prev.certifications.map(c => 
-          c.id === certId ? { ...c, status } : c
-        )
-      }
-      saveCertificationState(accountId, updated)
-      return updated
-    })
+  if (!targetCareer) return <ChooseTargetCareer message="Certification recommendations are tied to your authenticated target career." />
+
+  const handleUpdateStatus = async (certId: string, status: string) => {
+    try { const updated = await careerService.updateCertificationStatus(certId, status === 'highly-recommended' ? 'recommended' : status); setState((prev) => ({ certifications: prev.certifications.map((cert) => cert.id === certId ? { ...cert, status: updated.status } : cert) })) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to update recommendation') }
   }
 
   const handleReset = () => {
-    setIsLoading(true)
-    // wipe local storage to get fresh ones
-    localStorage.removeItem(`glide_certs_${accountId}`)
-    setTimeout(() => {
-      setState(loadCertificationState(accountId, domain, targetCareer))
-      setIsLoading(false)
-    }, 600)
+    setIsLoading(true); careerService.getCertifications({ targetCareer, careerDomain: domain, skills: individualProfile?.skills || [] }).then((items) => setState({ certifications: items.map((item) => ({ ...item, title: item.name, matchScore: item.relevance || 0, impact: item.trending ? 'High relevance' : 'Relevant', timeEstimate: item.duration, why: item.reason || `Related skills: ${item.skills.join(', ') || 'Profile evidence'}`, status: 'highly-recommended' })) })).finally(() => setIsLoading(false))
   }
 
   const visibleCerts = state.certifications.filter(c => c.status !== 'dismissed')
@@ -61,7 +48,7 @@ export function CertificationIntelligence() {
             animate={{ opacity: 1, x: 0 }}
             className="flex items-center gap-2 text-primary font-mono text-xs tracking-widest font-semibold mb-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 w-max"
           >
-            <ShieldCheck className="w-3.5 h-3.5" /> VERIFIED CREDENTIALS
+            <ShieldCheck className="w-3.5 h-3.5" /> CERTIFICATION RECOMMENDATIONS
           </motion.div>
           <motion.h1 
             initial={{ opacity: 0, y: 10 }}
@@ -77,7 +64,7 @@ export function CertificationIntelligence() {
             transition={{ delay: 0.2 }}
             className="text-muted-foreground max-w-xl text-sm"
           >
-            Targeted certification recommendations ranked by ROI, market demand, and your specific skill gaps for {targetCareer}.
+            Official-provider certification recommendations ranked by profile fit and skill gaps for {targetCareer}. Verify availability, exam status, and pricing at the linked provider source.
           </motion.p>
         </div>
         
@@ -97,7 +84,7 @@ export function CertificationIntelligence() {
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
           <Loader2 className="w-8 h-8 animate-spin mb-4 text-primary" />
           <p className="text-sm font-medium">Analyzing certification ROI for {targetCareer}...</p>
-          <p className="text-xs opacity-60 mt-1">Simulated Market Intelligence</p>
+          <p className="text-xs opacity-60 mt-1">Official-source metadata; current availability requires provider verification</p>
         </div>
       ) : visibleCerts.length === 0 ? (
         <motion.div 
@@ -114,6 +101,8 @@ export function CertificationIntelligence() {
           </p>
         </motion.div>
       ) : (
+        <>
+        {error && <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <AnimatePresence mode="popLayout">
             {visibleCerts.map((cert) => (
@@ -139,7 +128,7 @@ export function CertificationIntelligence() {
                   
                   <div className="flex items-start gap-4">
                     <div className="flex flex-col items-end">
-                      <span className="text-2xl font-black font-mono tracking-tighter">{cert.matchScore}%</span>
+                      <span className="text-2xl font-black font-mono tracking-tighter">{formatPercent(cert.matchScore)}</span>
                       <span className="text-[9px] font-bold tracking-widest text-muted-foreground uppercase">ROI Score</span>
                     </div>
                     
@@ -171,11 +160,17 @@ export function CertificationIntelligence() {
                   <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-muted text-muted-foreground border border-border">
                     {cert.timeEstimate}
                   </span>
+                  <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-muted text-muted-foreground border border-border">
+                    {cert.verified ? 'LIVE VERIFIED' : cert.officialUrl ? 'OFFICIAL SOURCE LINKED' : 'REFERENCE CATALOG'}
+                  </span>
                 </div>
 
                 <div className="p-4 rounded-xl bg-background border border-border mb-6 flex-1 relative z-10 shadow-sm">
                   <div className="text-[10px] font-bold tracking-widest text-primary uppercase mb-2">Why this matters</div>
                   <p className="text-sm text-foreground/80 leading-relaxed">{cert.why}</p>
+                  <p className="text-[11px] text-muted-foreground mt-3">
+                    {cert.verified ? 'Current verification evidence is recorded.' : cert.officialUrl ? 'Official source available; current availability is not live-verified.' : 'Reference catalog entry; no official source URL is available.'}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-3 relative z-10 mt-auto">
@@ -190,19 +185,20 @@ export function CertificationIntelligence() {
                   >
                     {cert.status === 'saved' ? <BookmarkCheck className="w-5 h-5" /> : <Bookmark className="w-5 h-5" />}
                   </button>
-                  <button className={`flex-1 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-sm
+                  <a href={cert.officialUrl || '#'} target="_blank" rel="noreferrer" className={`flex-1 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-sm
                     ${cert.status === 'highly-recommended' || cert.status === 'saved'
                       ? 'bg-primary text-primary-foreground hover:bg-primary/90' 
                       : 'bg-foreground text-background hover:bg-foreground/90'}
                   `}>
-                    View Details <ExternalLink className="w-4 h-4" />
-                  </button>
+                    {cert.verified ? 'View Official Source' : 'Verify Official Source'} <ExternalLink className="w-4 h-4" />
+                  </a>
                 </div>
                 
               </motion.div>
             ))}
           </AnimatePresence>
         </div>
+        </>
       )}
     </div>
   )

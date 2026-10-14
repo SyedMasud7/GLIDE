@@ -1,11 +1,10 @@
 import { motion } from "framer-motion"
 import { ArrowLeft, ExternalLink, Monitor, Smartphone } from "lucide-react"
 import { Link, useSearchParams } from "react-router-dom"
-import { useState, useEffect } from "react"
-import { useAuth } from "../lib/auth"
+import { useState } from "react"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
 import { loadProjects } from "../lib/data/portfolio"
-import type { Project } from "../lib/data/portfolio"
 
 export function PortfolioPreview() {
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
@@ -16,11 +15,7 @@ export function PortfolioPreview() {
   const [searchParams] = useSearchParams()
   const projectId = searchParams.get('id')
 
-  const [projects, setProjects] = useState<Project[]>([])
-
-  useEffect(() => {
-    setProjects(loadProjects(accountId, userProfile))
-  }, [accountId, userProfile])
+  const projects = loadProjects(accountId, userProfile)
 
   return (
     <div className="flex flex-col h-full bg-background relative z-0">

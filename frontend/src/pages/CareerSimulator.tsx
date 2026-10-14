@@ -3,10 +3,25 @@ import { Play, RotateCcw, TrendingUp, Save, X, Check } from "lucide-react"
 import { useState, useEffect } from "react"
 import { CursorGlow } from "../components/effects/CursorGlow"
 import { DataParticles } from "../components/effects/DataParticles"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 
 
-import { loadSimulatorState, saveSimulatorState, runCareerSimulation, type SimulatorState, type SimulatorResult } from "../lib/data/simulator"
+import { loadSimulatorState, saveSimulatorState, type SimulatorState } from "../lib/data/simulator"
+import { marketService } from "../lib/api/services/marketService"
+import { formatPercent, formatScore } from "../lib/format"
+
+type SimulatorResult = {
+  targetCareer: string
+  baselineReadiness: number
+  projectedReadiness: number
+  readinessImprovement: number
+  skillGapReduction: number
+  marketAlignment: { scenario: number; change: number }
+  careerFit: { scenario: number; change: number }
+  compensation: { available: boolean; currency: string; symbol: string; message: string }
+  methodology: string
+  limitations: string[]
+}
 
 export function CareerSimulator() {
   const { individualProfile, individualSession } = useAuth()
@@ -16,6 +31,7 @@ export function CareerSimulator() {
   
   const [isRunning, setIsRunning] = useState(false)
   const [simulationResult, setSimulationResult] = useState<null | SimulatorResult>(null)
+  const [simulationError, setSimulationError] = useState<string | null>(null)
   
   const [simulatorState, setSimulatorState] = useState<SimulatorState>(() => 
     loadSimulatorState(accountId, currentDomain, defaultTarget)
@@ -23,7 +39,9 @@ export function CareerSimulator() {
   const [newSkill, setNewSkill] = useState("")
   const [isSaved, setIsSaved] = useState(false)
   
-  const domainCareers = [{ id: '1', title: defaultTarget }, { id: '2', title: `Senior ${defaultTarget}` }];
+  const domainCareers = defaultTarget && defaultTarget !== "Undecided"
+    ? [{ id: 'target', title: defaultTarget }]
+    : [];
   const domainSkills = individualProfile?.skills || ["React", "TypeScript", "Node.js", "System Design", "Leadership"];
 
   useEffect(() => {
@@ -49,13 +67,23 @@ export function CareerSimulator() {
     }))
   }
 
-  const runSimulation = () => {
+  const runSimulation = async () => {
     setIsRunning(true)
     setIsSaved(false)
-    setTimeout(() => {
-      setSimulationResult(runCareerSimulation(simulatorState))
+    setSimulationError(null)
+    try {
+      const result = await marketService.runSimulator({
+        targetCareer: simulatorState.targetCareer,
+        hypotheticalSkills: simulatorState.hypotheticalSkills,
+        horizonMonths: simulatorState.horizonMonths,
+        location: individualProfile?.location || undefined,
+      })
+      setSimulationResult(result as SimulatorResult)
+    } catch (reason) {
+      setSimulationError(reason instanceof Error ? reason.message : "Simulation unavailable")
+    } finally {
       setIsRunning(false)
-    }, 1500)
+    }
   }
 
   return (
@@ -231,7 +259,7 @@ export function CareerSimulator() {
                     CALC
                   </div>
                 </div>
-                <h3 className="text-xl font-bold animate-pulse">Running Monte Carlo Analysis...</h3>
+                <h3 className="text-xl font-bold animate-pulse">Running deterministic scenario...</h3>
               </div>
             )}
 
@@ -246,23 +274,30 @@ export function CareerSimulator() {
                     <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500 text-[10px] font-bold tracking-widest uppercase mb-3 border border-amber-500/20">
                       <TrendingUp className="w-3 h-3" /> Simulation / Estimate
                     </div>
-                    <h3 className="text-3xl font-bold text-foreground mb-2">Projected Match: <span className="text-primary">{simulationResult.title}</span></h3>
-                    <p className="text-muted-foreground">{simulationResult.details}</p>
+                    <h3 className="text-3xl font-bold text-foreground mb-2">Scenario: <span className="text-primary">{simulationResult.targetCareer}</span></h3>
+                    <p className="text-muted-foreground">Baseline readiness {formatPercent(simulationResult.baselineReadiness)} → {formatPercent(simulationResult.projectedReadiness)} with the selected hypothetical skills.</p>
                   </div>
                   <div className="w-24 h-24 rounded-full bg-primary/10 border-4 border-primary flex items-center justify-center shrink-0">
-                    <span className="text-2xl font-bold font-mono text-primary">{simulationResult.matchScore}%</span>
+                    <span className="text-2xl font-bold font-mono text-primary">{formatPercent(simulationResult.projectedReadiness)}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 mb-8">
                   <div className="p-5 bg-card border border-border rounded-2xl">
-                    <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Salary Delta</div>
-                    <div className="text-3xl font-black text-emerald-500">{simulationResult.salaryDelta}</div>
+                    <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Readiness Change</div>
+                    <div className="text-3xl font-black text-emerald-500">+{formatPercent(simulationResult.readinessImprovement)}</div>
                   </div>
                   <div className="p-5 bg-card border border-border rounded-2xl">
-                    <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Time to Ready</div>
-                    <div className="text-3xl font-black text-foreground">{simulationResult.timeToReady}</div>
+                    <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Gap Reduction</div>
+                    <div className="text-3xl font-black text-foreground">{simulationResult.skillGapReduction}</div>
                   </div>
+                </div>
+
+                <div className="space-y-3 mb-8 text-sm text-muted-foreground">
+                  <p>Career fit: <span className="text-foreground font-semibold">{formatPercent(simulationResult.careerFit.scenario)}</span> ({simulationResult.careerFit.change >= 0 ? "+" : ""}{formatScore(simulationResult.careerFit.change)} points)</p>
+                  <p>Market alignment proxy: <span className="text-foreground font-semibold">{formatPercent(simulationResult.marketAlignment.scenario)}</span> ({simulationResult.marketAlignment.change >= 0 ? "+" : ""}{formatScore(simulationResult.marketAlignment.change)} points)</p>
+                  <p>{simulationResult.compensation.message} {simulationResult.compensation.currency === "INR" ? "Currency context: INR (₹)." : ""}</p>
+                  <p className="text-xs">{simulationResult.methodology}</p>
                 </div>
 
                 <div className="mt-auto flex gap-4">
@@ -280,6 +315,10 @@ export function CareerSimulator() {
                   </button>
                 </div>
               </motion.div>
+            )}
+
+            {simulationError && !isRunning && (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 relative z-10">{simulationError}</div>
             )}
             
           </div>

@@ -34,7 +34,8 @@ import { Goals } from "./pages/Goals"
 import { Analytics } from "./pages/Analytics"
 import { CareerPathways } from "./pages/CareerPathways"
 import { LearningRoadmap } from "./pages/LearningRoadmap"
-import { AuthProvider, useAuth } from "./lib/auth"
+import { AuthProvider } from "./lib/auth"
+import { useAuth } from "./lib/useAuth"
 
 const queryClient = new QueryClient()
 

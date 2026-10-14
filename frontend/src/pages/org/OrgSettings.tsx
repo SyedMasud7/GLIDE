@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { motion } from "framer-motion"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import { Save, AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 
 export function OrgSettings() {
@@ -38,11 +38,8 @@ export function OrgSettings() {
     setIsSaving(true)
 
     try {
-      // Simulate network request
-      await new Promise(resolve => setTimeout(resolve, 800))
-      
       const goals = goalsStr.split(",").map(s => s.trim()).filter(Boolean);
-      updateOrganisationProfile({ 
+      await updateOrganisationProfile({
         name: name.trim(), 
         type: type as any, 
         industry: industry.trim(), 

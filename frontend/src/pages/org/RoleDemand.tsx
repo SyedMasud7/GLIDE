@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Activity, Search, TrendingUp, TrendingDown, Target, AlertCircle, ArrowRight, Brain, Briefcase } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import type { OrganisationProfile } from "../../lib/auth"
+import { organisationService } from "../../lib/api/services/organisationService"
 
 type RoleDemandLevel = "High" | "Medium" | "Low"
 type Trend = "Up" | "Down" | "Stable"
@@ -35,9 +36,12 @@ export function RoleDemand() {
   const [searchTerm, setSearchTerm] = useState("")
   const [sortBy, setSortBy] = useState<"demand" | "gap">("demand")
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
+  const [remoteData, setRemoteData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getRoleDemand().then(setRemoteData).catch((reason) => setError(reason instanceof Error ? reason.message : 'Role demand unavailable')) }, [])
 
   // Memoize demo data
-  const demoData = useMemo(() => {
+  const fallbackData = useMemo(() => {
     const isTech = orgProfile?.industry === "Technology"
     const isHealthcare = orgProfile?.industry === "Healthcare"
     
@@ -156,19 +160,24 @@ export function RoleDemand() {
       roles
     }
   }, [orgProfile])
+  const demoData: any = remoteData ? (() => {
+    const roles = (remoteData.roles || []).map((role: any) => ({ id: role.careerId, title: role.career, demandLevel: role.demandIndex >= 75 ? 'High' : role.demandIndex >= 55 ? 'Medium' : 'Low', trend: role.trend === 'up' ? 'Up' : role.trend === 'down' ? 'Down' : 'Stable', priority: role.demandIndex >= 75 ? 'High' : 'Medium', workforceCoverage: Math.round(role.demandIndex), skillShortage: role.demandIndex < 55, skills: (role.relevantSkills || []).map((name: string) => ({ name, demandLevel: 'Medium', currentSupply: 'Medium', gapSeverity: role.demandIndex < 55 ? 'Critical' : 'None', importance: 'High' })) }))
+    return { highDemandCount: roles.filter((role: any) => role.demandLevel === 'High').length, criticalShortages: roles.filter((role: any) => role.skillShortage).length, avgReadiness: Math.round(roles.reduce((total: number, role: any) => total + role.workforceCoverage, 0) / (roles.length || 1)), roles }
+  })() : { highDemandCount: 0, criticalShortages: 0, avgReadiness: 0, roles: [] }
+  void fallbackData
 
-  if (!orgProfile) {
+  if (!orgProfile || !remoteData) {
     return (
       <div className="p-8 max-w-7xl mx-auto w-full flex justify-center items-center h-64">
         <div className="animate-pulse flex flex-col items-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Loading Role & Skill Demand...</p>
+          <p className="text-muted-foreground">{error || 'Loading Role & Skill Demand...'}</p>
         </div>
       </div>
     )
   }
 
-  let filteredRoles = demoData.roles.filter(r => 
+  let filteredRoles = demoData.roles.filter((r: any) =>
     r.title.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
@@ -176,11 +185,11 @@ export function RoleDemand() {
     filteredRoles = [...filteredRoles].sort((a, b) => (b.skillShortage ? 1 : 0) - (a.skillShortage ? 1 : 0))
   } else {
     // sort by demand High > Medium > Low
-    const demandWeight = { "High": 3, "Medium": 2, "Low": 1 }
+    const demandWeight: Record<string, number> = { "High": 3, "Medium": 2, "Low": 1 }
     filteredRoles = [...filteredRoles].sort((a, b) => demandWeight[b.demandLevel] - demandWeight[a.demandLevel])
   }
 
-  const selectedRole = demoData.roles.find(r => r.id === selectedRoleId)
+  const selectedRole = demoData.roles.find((r: any) => r.id === selectedRoleId)
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto w-full">
@@ -245,7 +254,7 @@ export function RoleDemand() {
               ESTIMATE
             </div>
             <AnimatePresence>
-              {filteredRoles.length > 0 ? filteredRoles.map((role, i) => (
+              {filteredRoles.length > 0 ? filteredRoles.map((role: any, i: number) => (
                 <motion.div 
                   key={role.id} 
                   initial={{ opacity: 0, y: 10 }} 
@@ -308,7 +317,7 @@ export function RoleDemand() {
                 <p className="text-sm text-muted-foreground mb-6">Skill Demand Analysis</p>
                 
                 <div className="space-y-4">
-                  {selectedRole.skills.map((skill, idx) => (
+                  {selectedRole.skills.map((skill: any, idx: number) => (
                     <div key={idx} className="p-4 border border-border rounded-xl bg-background/50">
                       <div className="flex justify-between items-start mb-2">
                         <span className="font-semibold text-sm">{skill.name}</span>

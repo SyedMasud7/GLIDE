@@ -1,0 +1,1 @@
+"""Career intelligence service boundary."""

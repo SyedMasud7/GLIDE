@@ -1,0 +1,55 @@
+# Environment files and secrets. Keep safe templates trackable.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Runtime logs
+logs/
+**/logs/
+*.log
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+
+# Private uploaded files and local runtime storage
+backend/storage/
+**/storage/
+
+# JavaScript dependencies, builds, and tool caches
+node_modules/
+dist/
+dist-ssr/
+.vite/
+.cache/
+*.local
+
+# Local databases and generated database artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+
+# Coverage and other generated reports
+coverage/
+htmlcov/
+.pyre/
+
+# macOS and editor files
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Machine-specific launcher bundles
+Launch GLIDE.app/
+Stop GLIDE.app/

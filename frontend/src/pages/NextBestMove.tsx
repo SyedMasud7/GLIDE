@@ -1,35 +1,36 @@
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Compass, CheckCircle2, ChevronRight, Target, X, Check, PlayCircle } from "lucide-react"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
-import { loadNBMState, saveNBMState } from "../lib/data/next-best-move"
-import type { NBMState, RecommendationStatus } from "../lib/data/next-best-move"
+import { careerService } from "../lib/api/services/careerService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
 
 export function NextBestMove() {
-  const { profile, individualSession } = useAuth()
+  const { profile } = useAuth()
   const userProfile = profile as UserProfile
-  const targetCareer = userProfile?.targetCareer || "Target Role"
-  const accountId = individualSession?.accountId || "demo";
-  
-  const [nbmState, setNbmState] = useState<NBMState | null>(null)
+  const targetCareer = userProfile?.targetCareer || ""
+  const [nbmState, setNbmState] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
   
   // Load state on mount
   useEffect(() => {
-    if (accountId) {
-      const s = loadNBMState(accountId, userProfile?.careerDomain || "", targetCareer);
-      setNbmState(s);
+    if (!targetCareer) {
+      return
     }
-  }, [accountId, userProfile?.careerDomain, targetCareer])
+    careerService.getNextBestMoves({ targetCareer, careerDomain: userProfile?.careerDomain, skills: userProfile?.skills || [] }).then((items) => setNbmState({ recommendations: items.map((item) => ({ ...item, status: item.status === 'recommended' ? 'pending' : item.status, whyItMatters: item.reason, gapOrOpportunity: 'priority skill', marketRelevance: item.impact, impactScore: item.impact })) })).catch((reason) => setError(reason instanceof Error ? reason.message : 'Next-best-move data unavailable'))
+  }, [userProfile?.careerDomain, userProfile?.skills, targetCareer])
 
-  const handleStatusChange = (id: string, status: RecommendationStatus) => {
+  if (!targetCareer) return <ChooseTargetCareer message="Next Best Move is calculated from the same target career and skill gaps." />
+
+  const handleStatusChange = async (id: string, status: string) => {
     if (!nbmState) return;
-    const nextRecs = nbmState.recommendations.map(r => r.id === id ? { ...r, status } : r);
-    const nextState = { recommendations: nextRecs };
-    setNbmState(nextState);
-    saveNBMState(accountId, nextState);
+    try { const backendStatus = status === 'pending' ? 'recommended' : status; await careerService.updateNextBestMoveStatus(id, backendStatus); setNbmState((prev: any) => ({ recommendations: prev.recommendations.map((r: any) => r.id === id ? { ...r, status } : r) })) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to update recommendation') }
   }
 
+  if (error && !nbmState) {
+    return <div className="p-8 text-center text-destructive">{error}</div>
+  }
   if (!nbmState) {
     return (
       <div className="p-8 flex items-center justify-center min-h-screen">
@@ -38,8 +39,8 @@ export function NextBestMove() {
     );
   }
 
-  const activeRecs = nbmState.recommendations.filter(r => r.status === "pending" || r.status === "started");
-  const completedRecs = nbmState.recommendations.filter(r => r.status === "completed");
+  const activeRecs = nbmState.recommendations.filter((r: any) => r.status === "pending" || r.status === "started");
+  const completedRecs = nbmState.recommendations.filter((r: any) => r.status === "completed");
   
   const topRec = activeRecs[0];
   const alternativeRecs = activeRecs.slice(1);
@@ -181,7 +182,7 @@ export function NextBestMove() {
             <span className="text-sm font-medium text-muted-foreground">{alternativeRecs.length} available</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {alternativeRecs.map((rec) => (
+            {alternativeRecs.map((rec: any) => (
               <div key={rec.id} className="level-1 p-6 rounded-2xl border border-border bg-card flex flex-col h-full group hover:border-primary/30 transition-colors">
                 <div className="flex items-start justify-between mb-4">
                   <span className="text-xs font-bold uppercase tracking-widest text-primary bg-primary/10 px-2 py-1 rounded">
@@ -232,7 +233,7 @@ export function NextBestMove() {
             <CheckCircle2 className="w-4 h-4" /> Recently Completed
           </h3>
           <div className="space-y-3">
-            {completedRecs.map(rec => (
+            {completedRecs.map((rec: any) => (
               <div key={rec.id} className="p-4 rounded-xl border border-border bg-muted/20 flex items-center justify-between">
                 <div>
                   <h4 className="font-semibold text-sm line-through text-muted-foreground">{rec.title}</h4>

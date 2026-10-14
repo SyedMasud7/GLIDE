@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
 import { Target, Plus, CheckCircle2, Circle, Calendar, Trash2, X, Edit2, ChevronRight } from "lucide-react"
 

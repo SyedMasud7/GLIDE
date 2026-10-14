@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Search, X, Briefcase, Map, Target, Zap, LayoutDashboard, ChevronRight } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 
 export function GlobalSearch({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }) {
   const [query, setQuery] = useState("")

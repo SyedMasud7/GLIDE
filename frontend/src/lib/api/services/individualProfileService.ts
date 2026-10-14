@@ -1,44 +1,59 @@
+import { apiClient } from '../client';
+import { mapIndividualProfile } from './authService';
+import { normalizeCareerDomain } from './careerService';
 import type { UserProfile } from '../../../types/auth';
 
 export const individualProfileService = {
-  getProfileKey(accountId: string) {
-    return `glide_individual_profile_${accountId}`;
-  },
-
-  getProfile(accountId: string): { profile: UserProfile, onboardingComplete: boolean } | null {
+  async getProfile(): Promise<{ profile: UserProfile; onboardingComplete: boolean } | null> {
     try {
-      const stored = localStorage.getItem(this.getProfileKey(accountId));
-      if (stored) {
-        return JSON.parse(stored);
-      }
-      
-      // Fallback to legacy profile key for migration
-      const legacyStored = localStorage.getItem(`glide_profile_${accountId}`);
-      if (legacyStored) {
-        const parsed = JSON.parse(legacyStored);
-        // Save to new key
-        this.saveProfile(accountId, parsed.profile || {}, parsed.onboardingComplete || false);
-        return parsed;
-      }
-    } catch (e) {
-      console.error('Failed to parse individual profile', e);
+      const profile = (await apiClient.get<any>('/api/v1/individual/profile', { authContext: 'individual' })).data;
+      return { profile: mapIndividualProfile(profile), onboardingComplete: Boolean(profile.firstName && profile.lastName) };
+    } catch { return null; }
+  },
+  async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
+    const payload: Record<string, unknown> = {};
+    if (updates.firstName !== undefined) payload.firstName = updates.firstName;
+    if (updates.lastName !== undefined) payload.lastName = updates.lastName;
+    if (updates.name !== undefined) {
+      const parts = updates.name.trim().split(/\s+/).filter(Boolean);
+      payload.firstName = parts[0] || 'GLIDE';
+      payload.lastName = parts.slice(1).join(' ') || 'User';
     }
-    return null;
-  },
+    if (updates.interests !== undefined) payload.interests = updates.interests;
+    if (updates.phone !== undefined) payload.phone = updates.phone;
+    if (updates.headline !== undefined) payload.headline = updates.headline;
+    if (updates.careerDomain !== undefined) payload.careerDomain = normalizeCareerDomain(updates.careerDomain);
+    if (updates.targetCareer !== undefined) payload.targetCareer = updates.targetCareer;
 
-  saveProfile(accountId: string, profile: UserProfile, onboardingComplete: boolean) {
-    localStorage.setItem(this.getProfileKey(accountId), JSON.stringify({ profile, onboardingComplete }));
-  },
+    let updatedProfile: any = null;
 
-  updateProfile(accountId: string, updates: Partial<UserProfile>) {
-    const data = this.getProfile(accountId) || { profile: {}, onboardingComplete: false };
-    const newProfile = { ...data.profile, ...updates };
-    this.saveProfile(accountId, newProfile, data.onboardingComplete);
-    return newProfile;
-  },
+    if (updates.major !== undefined && updates.major.trim()) {
+      const current = await this.getProfile();
+      const education = current?.profile.education?.[0];
+      if (education?.id) {
+        await apiClient.patch(`/api/v1/individual/profile/education/${education.id}`, { degree: updates.major.trim() }, { authContext: 'individual' });
+      } else {
+        await apiClient.post('/api/v1/individual/profile/education', { institution: 'Not provided', degree: updates.major.trim() }, { authContext: 'individual' });
+      }
+    }
 
-  completeOnboarding(accountId: string) {
-    const data = this.getProfile(accountId) || { profile: {}, onboardingComplete: false };
-    this.saveProfile(accountId, data.profile, true);
-  }
+    // Handle location normalization via the dedicated endpoint first
+    if (updates.location !== undefined) {
+      updatedProfile = await this.updateLocation(updates.location);
+    }
+
+    if (Object.keys(payload).length > 0) {
+      const response = await apiClient.patch<any>('/api/v1/individual/profile', payload, { authContext: 'individual' });
+      updatedProfile = mapIndividualProfile(response.data.profile);
+    } else if (!updatedProfile) {
+      const current = await this.getProfile();
+      updatedProfile = mapIndividualProfile(current?.profile || {});
+    }
+
+    return updatedProfile;
+  },
+  async updateLocation(location: string): Promise<UserProfile> {
+    const profile = (await apiClient.put<any>('/api/v1/individual/profile/location', { location: location.trim() }, { authContext: 'individual' })).data.profile;
+    return mapIndividualProfile(profile);
+  },
 };

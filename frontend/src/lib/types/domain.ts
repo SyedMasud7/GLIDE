@@ -52,6 +52,10 @@ export interface Recommendation {
   metric?: string;
   metricLabel?: string;
   action?: string;
+  relatedSkills?: string[];
+  expectedOutcome?: string;
+  difficulty?: string;
+  estimatedHours?: number;
 }
 
 export interface Certification {
@@ -68,6 +72,15 @@ export interface Certification {
   relevance?: number;
   salaryBoost?: string;
   trending?: boolean;
+  officialUrl?: string;
+  verified?: boolean;
+  source?: string;
+  freshness?: string;
+  price?: number;
+  currency?: string;
+  prerequisites?: string[];
+  examStatus?: string;
+  reason?: string;
 }
 
 export interface SkillGap {
@@ -76,9 +89,11 @@ export interface SkillGap {
   requiredLevel?: number;
   gap?: number;
   importance: string;
+  evidencePresent?: boolean;
   
   // existing UI attributes
   category?: string;
   status?: "missing" | "learning" | "acquired";
   trend?: "up" | "down" | "stable";
+  rationale?: string;
 }

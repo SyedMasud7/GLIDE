@@ -2,14 +2,24 @@ import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Check, ChevronRight, ArrowRight, Building2, MapPin, Users } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 
 export function OrgOnboarding() {
-  const { updateOrganisationProfile, completeOrgOnboarding } = useAuth();
+  const { organisationProfile, updateOrganisationProfile, completeOrgOnboarding } = useAuth();
   const [step, setStep] = useState(1);
+  const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const nextStep = () => setStep(s => Math.min(s + 1, 4));
+  const saveStep = async (data: Parameters<typeof updateOrganisationProfile>[0]) => {
+    setError(null);
+    try {
+      await updateOrganisationProfile(data);
+      nextStep();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to save organisation profile.");
+    }
+  };
 
   const handleComplete = () => {
     completeOrgOnboarding();
@@ -29,13 +39,14 @@ export function OrgOnboarding() {
           Step {step} of 4
         </div>
       </header>
-      
+
       <main className="flex-1 flex items-center justify-center p-6">
         <div className="max-w-2xl w-full">
+          {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
           <AnimatePresence mode="wait">
-            {step === 1 && <BasicInfoStep key="step1" onNext={(data) => { updateOrganisationProfile(data); nextStep(); }} />}
-            {step === 2 && <DetailsStep key="step2" onNext={(data) => { updateOrganisationProfile(data); nextStep(); }} />}
-            {step === 3 && <GoalsStep key="step3" onNext={(data) => { updateOrganisationProfile(data); nextStep(); }} />}
+            {step === 1 && <BasicInfoStep key="step1" initialName={organisationProfile?.name} initialType={organisationProfile?.type} onNext={saveStep} />}
+            {step === 2 && <DetailsStep key="step2" initialIndustry={organisationProfile?.industry} initialSize={organisationProfile?.size} initialLocation={organisationProfile?.location} onNext={saveStep} />}
+            {step === 3 && <GoalsStep key="step3" onNext={saveStep} />}
             {step === 4 && <CompletionStep key="step4" onComplete={handleComplete} />}
           </AnimatePresence>
         </div>
@@ -44,11 +55,20 @@ export function OrgOnboarding() {
   )
 }
 
-function BasicInfoStep({ onNext }: { onNext: (data: { name: string; type: 'Business' | 'Employer' | 'Institution' }) => void }) {
-  const [name, setName] = useState("Acme Corp")
-  const [type, setType] = useState<'Business' | 'Employer' | 'Institution'>('Business')
-  
-  const types: Array<{id: 'Business' | 'Employer' | 'Institution', label: string}> = [
+type OrganisationType = 'Business' | 'Employer' | 'Institution'
+
+function normalizeOrganisationType(value?: string): OrganisationType {
+  const normalized = value?.toLowerCase()
+  if (normalized === 'employer') return 'Employer'
+  if (normalized === 'institution') return 'Institution'
+  return 'Business'
+}
+
+function BasicInfoStep({ initialName, initialType, onNext }: { initialName?: string; initialType?: string; onNext: (data: { name: string; type: OrganisationType }) => Promise<void> }) {
+  const [name, setName] = useState(initialName || "")
+  const [type, setType] = useState<OrganisationType>(normalizeOrganisationType(initialType))
+
+  const types: Array<{id: OrganisationType, label: string}> = [
     { id: 'Business', label: 'Business' },
     { id: 'Employer', label: 'Employer' },
     { id: 'Institution', label: 'Institution' },
@@ -58,15 +78,15 @@ function BasicInfoStep({ onNext }: { onNext: (data: { name: string; type: 'Busin
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
       <h1 className="text-3xl font-bold tracking-tight mb-2">Set up your Organisation</h1>
       <p className="text-muted-foreground mb-8">Basic details to personalize your workspace.</p>
-      
+
       <div className="space-y-6 mb-8">
         <div>
           <label className="block text-sm font-medium mb-1">Organisation Name</label>
-          <input 
-            type="text" 
-            className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600" 
-            placeholder="e.g. Acme Corp" 
-            value={name} 
+          <input
+            type="text"
+            className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600"
+            placeholder="e.g. Acme Corp"
+            value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </div>
@@ -75,7 +95,7 @@ function BasicInfoStep({ onNext }: { onNext: (data: { name: string; type: 'Busin
           <label className="block text-sm font-medium mb-2">Organisation Type</label>
           <div className="grid grid-cols-3 gap-3">
             {types.map(t => (
-              <div 
+              <div
                 key={t.id}
                 onClick={() => setType(t.id)}
                 className={`p-4 border rounded-xl text-center cursor-pointer transition-colors ${type === t.id ? 'border-purple-600 bg-purple-50 text-purple-700 font-medium' : 'border-border bg-card hover:border-purple-300'}`}
@@ -86,44 +106,44 @@ function BasicInfoStep({ onNext }: { onNext: (data: { name: string; type: 'Busin
           </div>
         </div>
       </div>
-      
-      <button onClick={() => onNext({ name, type })} className="h-10 px-6 rounded-md bg-purple-600 text-white font-medium flex items-center gap-2">
+
+      <button onClick={() => void onNext({ name, type })} className="h-10 px-6 rounded-md bg-purple-600 text-white font-medium flex items-center gap-2">
         Continue <ChevronRight className="w-4 h-4" />
       </button>
     </motion.div>
   )
 }
 
-function DetailsStep({ onNext }: { onNext: (data: { industry: string; size: string; location: string }) => void }) {
-  const [industry, setIndustry] = useState("Technology")
-  const [size, setSize] = useState("50-200")
-  const [location, setLocation] = useState("Global")
+function DetailsStep({ initialIndustry, initialSize, initialLocation, onNext }: { initialIndustry?: string; initialSize?: string; initialLocation?: string; onNext: (data: { industry: string; size: string; location: string }) => Promise<void> }) {
+  const [industry, setIndustry] = useState(initialIndustry || "")
+  const [size, setSize] = useState(initialSize || "50-200")
+  const [location, setLocation] = useState(initialLocation || "")
 
   return (
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
       <h1 className="text-3xl font-bold tracking-tight mb-2">Organisation Details</h1>
       <p className="text-muted-foreground mb-8">Tell us a bit more about your organisation.</p>
-      
+
       <div className="space-y-5 mb-8">
         <div>
           <label className="block text-sm font-medium mb-1">Industry</label>
           <div className="relative">
             <Building2 className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input 
-              type="text" 
-              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600" 
+            <input
+              type="text"
+              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600"
               value={industry}
               onChange={(e) => setIndustry(e.target.value)}
             />
           </div>
         </div>
-        
+
         <div>
           <label className="block text-sm font-medium mb-1">Company Size</label>
           <div className="relative">
             <Users className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <select 
-              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600 appearance-none" 
+            <select
+              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600 appearance-none"
               value={size}
               onChange={(e) => setSize(e.target.value)}
             >
@@ -140,26 +160,26 @@ function DetailsStep({ onNext }: { onNext: (data: { industry: string; size: stri
           <label className="block text-sm font-medium mb-1">Location</label>
           <div className="relative">
             <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input 
-              type="text" 
-              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600" 
+            <input
+              type="text"
+              className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-600"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
             />
           </div>
         </div>
       </div>
-      
-      <button onClick={() => onNext({ industry, size, location })} className="h-10 px-6 rounded-md bg-purple-600 text-white font-medium flex items-center gap-2">
+
+      <button onClick={() => void onNext({ industry, size, location })} className="h-10 px-6 rounded-md bg-purple-600 text-white font-medium flex items-center gap-2">
         Continue <ChevronRight className="w-4 h-4" />
       </button>
     </motion.div>
   )
 }
 
-function GoalsStep({ onNext }: { onNext: (data: { goals: string[] }) => void }) {
+function GoalsStep({ onNext }: { onNext: (data: { goals: string[] }) => Promise<void> }) {
   const [selected, setSelected] = useState<string[]>([])
-  
+
   const allGoals = [
     "Hire early talent",
     "Upskill existing workforce",
@@ -177,11 +197,11 @@ function GoalsStep({ onNext }: { onNext: (data: { goals: string[] }) => void }) 
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
       <h1 className="text-3xl font-bold tracking-tight mb-2">Primary Objectives</h1>
       <p className="text-muted-foreground mb-8">What are you hoping to achieve with GLIDE?</p>
-      
+
       <div className="grid grid-cols-2 gap-3 mb-8">
         {allGoals.map(goal => (
-          <div 
-            key={goal} 
+          <div
+            key={goal}
             onClick={() => toggle(goal)}
             className={`px-4 py-3 border rounded-lg cursor-pointer transition-colors ${selected.includes(goal) ? 'border-purple-600 bg-purple-50 text-purple-700 font-medium' : 'border-border bg-card hover:border-purple-300'}`}
           >
@@ -189,9 +209,9 @@ function GoalsStep({ onNext }: { onNext: (data: { goals: string[] }) => void }) 
           </div>
         ))}
       </div>
-      
-      <button 
-        onClick={() => onNext({ goals: selected })} 
+
+      <button
+        onClick={() => void onNext({ goals: selected })}
         disabled={selected.length === 0}
         className="h-10 px-6 rounded-md bg-purple-600 text-white font-medium flex items-center gap-2 disabled:opacity-50"
       >
@@ -209,7 +229,7 @@ function CompletionStep({ onComplete }: { onComplete: () => void }) {
       </div>
       <h2 className="text-3xl font-bold mb-4">Workspace Ready</h2>
       <p className="text-muted-foreground mb-8 max-w-md">Your Organisation Command Center is ready to go.</p>
-      
+
       <button onClick={onComplete} className="h-12 px-8 rounded-full bg-purple-600 text-white font-medium flex items-center gap-2 hover:bg-purple-700 transition-transform hover:scale-105 active:scale-95">
         Go to Command Center <ArrowRight className="w-4 h-4" />
       </button>

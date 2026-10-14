@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronRight } from "lucide-react"
+import { formatPercent } from "../../../lib/format"
 
 export function ProgressRow({ label, value, delay, tooltip }: { label: string, value: number, delay: number, tooltip: string }) {
   const [isHovered, setIsHovered] = useState(false)
@@ -13,7 +14,7 @@ export function ProgressRow({ label, value, delay, tooltip }: { label: string, v
     >
       <div className="flex justify-between text-sm mb-2">
         <span className="font-medium text-foreground cursor-help decoration-muted-foreground/30 underline-offset-4 hover:underline">{label}</span>
-        <span className="font-mono">{value}%</span>
+        <span className="font-mono">{formatPercent(value)}</span>
       </div>
       <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
         <motion.div 
@@ -51,7 +52,7 @@ export function CareerMatchCard({ title, match, skills, gap }: any) {
       <div className="flex justify-between items-center mb-3">
         <h4 className="font-bold text-base">{title}</h4>
         <div className="px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-500 font-mono text-sm font-bold flex items-center gap-1.5">
-          {match}% Match
+          {formatPercent(match)} Profile Match
         </div>
       </div>
       

@@ -9,30 +9,25 @@ export const DEMO_CREDENTIALS: Record<string, string> = {
 }
 
 export const DOMAINS = [
-  "Technology",
-  "AI & Data",
+  "Technology & Data",
   "Finance & Accounting",
   "Marketing & Sales",
-  "Engineering",
-  "Design & Creative",
   "Human Resources",
+  "Engineering",
+  "Design",
   "Healthcare",
-  "Operations & Supply Chain",
-  "Other"
+  "Education",
+  "Research",
+  "Operations",
+  "Management"
 ]
 
 export const DOMAIN_CAREERS: Record<string, any[]> = {
-  "Technology": [
+  "Technology & Data": [
     { id: "frontend", title: "Frontend Engineer", demand: "+18.4%" },
     { id: "backend", title: "Backend Engineer", demand: "+12.1%" },
-    { id: "fullstack", title: "Full Stack Developer", demand: "+15.2%" },
-    { id: "devops", title: "DevOps Engineer", demand: "+22.5%" }
-  ],
-  "AI & Data": [
     { id: "data_scientist", title: "Data Scientist", demand: "+28.4%" },
-    { id: "data_analyst", title: "Data Analyst", demand: "+14.2%" },
-    { id: "ml_engineer", title: "Machine Learning Engineer", demand: "+35.1%" },
-    { id: "data_engineer", title: "Data Engineer", demand: "+21.0%" }
+    { id: "ml_engineer", title: "Machine Learning Engineer", demand: "+35.1%" }
   ],
   "Finance & Accounting": [
     { id: "financial_analyst", title: "Financial Analyst", demand: "+8.4%" },
@@ -52,7 +47,7 @@ export const DOMAIN_CAREERS: Record<string, any[]> = {
     { id: "electrical", title: "Electrical Engineer", demand: "+8.1%" },
     { id: "industrial", title: "Industrial Engineer", demand: "+9.0%" }
   ],
-  "Design & Creative": [
+  "Design": [
     { id: "ui_ux", title: "UI/UX Designer", demand: "+12.4%" },
     { id: "product_designer", title: "Product Designer", demand: "+14.2%" },
     { id: "graphic_designer", title: "Graphic Designer", demand: "+4.1%" },
@@ -61,27 +56,20 @@ export const DOMAIN_CAREERS: Record<string, any[]> = {
 }
 
 export const DOMAIN_SKILLS: Record<string, string[]> = {
-  "Technology": ["React", "Node.js", "TypeScript", "AWS", "Docker", "System Design", "CI/CD", "GraphQL"],
-  "AI & Data": ["Python", "SQL", "Machine Learning", "PyTorch", "TensorFlow", "Statistics", "Data Visualization"],
+  "Technology & Data": ["React", "Python", "SQL", "Machine Learning", "TypeScript", "AWS", "System Design"],
   "Finance & Accounting": ["Excel", "Financial Modeling", "Accounting", "Risk Analysis", "Valuation", "Power BI", "Corporate Finance"],
   "Marketing & Sales": ["SEO", "Google Analytics", "Content Strategy", "Market Research", "Copywriting", "CRM", "Paid Social"],
   "Engineering": ["AutoCAD", "SolidWorks", "Thermodynamics", "Manufacturing", "Finite Element Analysis", "Project Management", "Matlab"],
-  "Design & Creative": ["Figma", "Typography", "User Research", "Wireframing", "Prototyping", "Adobe Creative Suite", "Design Systems"],
+  "Design": ["Figma", "Typography", "User Research", "Wireframing", "Prototyping", "Adobe Creative Suite", "Design Systems"],
   "Default": ["Communication", "Problem Solving", "Project Management", "Leadership", "Data Analysis", "Presentation", "Collaboration"]
 }
 
 export const DOMAIN_RECOMMENDATIONS: Record<string, any> = {
-  "Technology": {
+  "Technology & Data": {
     course: { title: "Advanced Architecture Patterns", provider: "Frontend Masters", gap: "System Design" },
     project: { title: "Build a CI/CD Pipeline", provider: "Self-guided", gap: "DevOps" },
     cert: { title: "AWS Solutions Architect", provider: "Amazon Web Services", gap: "Cloud Architecture" },
     action: "Build a full-stack web application"
-  },
-  "AI & Data": {
-    course: { title: "Deep Learning Specialization", provider: "Coursera", gap: "Neural Networks" },
-    project: { title: "Predictive Customer Churn Model", provider: "Self-guided", gap: "Applied ML" },
-    cert: { title: "Google Professional Data Engineer", provider: "Google Cloud", gap: "Data Pipelines" },
-    action: "Deploy a machine learning model to production"
   },
   "Finance & Accounting": {
     course: { title: "Advanced Financial Modeling", provider: "Corporate Finance Institute", gap: "Valuation" },
@@ -101,7 +89,7 @@ export const DOMAIN_RECOMMENDATIONS: Record<string, any> = {
     cert: { title: "Six Sigma Green Belt", provider: "ASQ", gap: "Quality Control" },
     action: "Complete a reverse engineering and CAD design project"
   },
-  "Design & Creative": {
+  "Design": {
     course: { title: "Advanced UX Research Methods", provider: "Interaction Design Foundation", gap: "User Testing" },
     project: { title: "End-to-End App Redesign", provider: "Self-guided", gap: "Product Design" },
     cert: { title: "Nielsen Norman UX Certification", provider: "NN/g", gap: "Usability" },
@@ -124,10 +112,10 @@ export function getCareersForDomain(domain?: string) {
   if (!domain || !DOMAIN_CAREERS[domain]) {
     // Return a mix if none selected
     return [
-      ...DOMAIN_CAREERS["Technology"].slice(0, 1),
-      ...DOMAIN_CAREERS["Finance & Accounting"].slice(0, 1),
-      ...DOMAIN_CAREERS["Marketing & Sales"].slice(0, 1),
-      ...DOMAIN_CAREERS["Design & Creative"].slice(0, 1)
+      ...(DOMAIN_CAREERS["Technology & Data"] || []).slice(0, 1),
+      ...(DOMAIN_CAREERS["Finance & Accounting"] || []).slice(0, 1),
+      ...(DOMAIN_CAREERS["Marketing & Sales"] || []).slice(0, 1),
+      ...(DOMAIN_CAREERS["Design"] || []).slice(0, 1)
     ]
   }
   return DOMAIN_CAREERS[domain]

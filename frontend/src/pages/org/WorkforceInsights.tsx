@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Users, Target, AlertCircle, ArrowRight, Brain, Zap, CheckCircle2, TrendingUp } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import type { OrganisationProfile } from "../../lib/auth"
+import { organisationService } from "../../lib/api/services/organisationService"
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Legend } from 'recharts'
 
 export function WorkforceInsights() {
@@ -12,9 +13,12 @@ export function WorkforceInsights() {
   const navigate = useNavigate()
   
   const [selectedDept, setSelectedDept] = useState<string>("All")
+  const [remoteData, setRemoteData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getWorkforceInsights().then(setRemoteData).catch((reason) => setError(reason instanceof Error ? reason.message : 'Workforce insights unavailable')) }, [])
 
   // Memoize demo data
-  const demoData = useMemo(() => {
+  const fallbackData = useMemo(() => {
     const baseEmployees = orgProfile?.size === "1000-5000" ? 2450 : orgProfile?.size === "5000+" ? 8400 : 350;
     const isTech = orgProfile?.industry === "Technology"
     const isHealthcare = orgProfile?.industry === "Healthcare"
@@ -82,13 +86,21 @@ export function WorkforceInsights() {
 
     return { departments, metrics, trendData, breakdownData, insights }
   }, [orgProfile])
+  const demoData: any = remoteData ? {
+    departments: (remoteData.capabilityBreakdown || []).map((item: any) => item.capability),
+    metrics: { workforceSize: '—', readiness: remoteData.coveragePercent, coverage: remoteData.coveragePercent, criticalGaps: remoteData.indicators?.criticalGapCount || 0, strongestArea: remoteData.capabilityBreakdown?.[0]?.capability || '—', priorityArea: remoteData.capabilityBreakdown?.find((item: any) => item.gapCount > 0)?.capability || '—' },
+    trendData: (remoteData.readinessTrend || []).map((item: any) => ({ month: item.period, readiness: item.coveragePercent, coverage: item.coveragePercent })),
+    breakdownData: (remoteData.capabilityBreakdown || []).map((item: any) => ({ capability: item.capability, Coverage: item.coveragePercent, Gaps: item.gapCount })),
+    insights: (remoteData.capabilityBreakdown || []).slice(0, 3).map((item: any, index: number) => ({ id: index, type: item.gapCount ? 'warning' : 'positive', title: item.capability, description: `${item.coveragePercent}% reference coverage; ${item.gapCount} gap indicators.` })),
+  } : { departments: [], metrics: { workforceSize: '—', readiness: 0, coverage: 0, criticalGaps: 0, strongestArea: '—', priorityArea: '—' }, trendData: [], breakdownData: [], insights: [] }
+  void fallbackData
 
-  if (!orgProfile) {
+  if (!orgProfile || !remoteData) {
     return (
       <div className="p-8 max-w-7xl mx-auto w-full flex justify-center items-center h-64">
         <div className="animate-pulse flex flex-col items-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Loading Workforce Insights...</p>
+          <p className="text-muted-foreground">{error || 'Loading Workforce Insights...'}</p>
         </div>
       </div>
     )
@@ -123,7 +135,7 @@ export function WorkforceInsights() {
 
       {/* OVERVIEW STATS */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-        <StatCard title="Total Workforce" value={demoData.metrics.workforceSize.toLocaleString()} icon={<Users />} />
+        <StatCard title="Tracked Workforce" value={demoData.metrics.workforceSize} icon={<Users />} />
         <StatCard title="Workforce Readiness" value={`${demoData.metrics.readiness}%`} icon={<Target />} />
         <StatCard title="Skill Coverage" value={`${demoData.metrics.coverage}%`} icon={<Brain />} />
         <StatCard title="Critical Gaps" value={demoData.metrics.criticalGaps.toString()} icon={<AlertCircle />} alert />
@@ -176,7 +188,7 @@ export function WorkforceInsights() {
           <h3 className="font-bold mb-6 text-lg">Actionable Insights</h3>
           
           <div className="space-y-4 flex-1">
-            {demoData.insights.map(insight => (
+            {demoData.insights.map((insight: any) => (
               <div key={insight.id} className="p-4 rounded-xl border border-border bg-background/50">
                 <div className="flex items-start gap-3">
                   <div className={`mt-0.5 w-8 h-8 shrink-0 rounded-full flex items-center justify-center 
@@ -221,7 +233,7 @@ export function WorkforceInsights() {
             className="px-4 py-2 border border-border bg-background rounded-xl hover:bg-muted transition-colors focus:outline-none text-sm font-medium"
           >
             <option value="All">All Departments</option>
-            {demoData.departments.map(d => (
+            {demoData.departments.map((d: string) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>

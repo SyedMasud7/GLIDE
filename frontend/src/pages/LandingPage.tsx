@@ -5,7 +5,7 @@ import { LiveStatusTicker } from "../components/LiveStatusTicker"
 import { CinematicEnvironment } from "../components/effects/CinematicEnvironment"
 import { RevealUp, ScaleReveal, StaggerContainer, StaggerItem } from "../components/motion/Reveal"
 import { IntelligenceCenterpiece, StorySection } from "../features/landing/components/LandingWidgets"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 
 export function LandingPage() {
   const { individualSession, organisationSession, activePortal } = useAuth()

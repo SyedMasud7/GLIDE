@@ -1,14 +1,19 @@
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import { ArrowRight, Route, ChevronDown, ChevronUp, BookOpen, Clock, Activity, Target } from "lucide-react"
 import { careerService } from "../lib/api/services/careerService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
 import type { CareerContext } from "../lib/types/domain"
+import { formatPercent } from "../lib/format"
 
 export function CareerPathways() {
   const { profile, individualSession } = useAuth()
   const userProfile = profile as any
   const accountId = individualSession?.accountId || 'default';
+  const targetCareer = userProfile?.targetCareer
+  const careerDomain = userProfile?.careerDomain
+  const skills = userProfile?.skills
 
   const [pathwayData, setPathwayData] = useState<any>(null)
 
@@ -28,83 +33,35 @@ export function CareerPathways() {
 
   useEffect(() => {
     async function load() {
+      if (!targetCareer) return
       const context: CareerContext = {
-        skills: userProfile?.skills || [],
-        targetCareer: userProfile?.targetCareer,
-        careerDomain: userProfile?.careerDomain,
+        skills: skills || [],
+        targetCareer,
+        careerDomain,
       }
       const data = await careerService.getCareerPathway(context)
       
-      // Map the generic steps format from the service to the UI's specific format for backward compatibility
-      // In a real refactor, the service should just return the exact UI shape, or the UI should adapt.
-      // We will assume the service returns what the UI expects for now (since we copied it exactly).
-      
-      // The current UI uses dynamic titles. We will merge them into the steps from the service.
-      // Wait, we returned exact UI steps in careerService but we didn't include the 'role' field perfectly.
-      // Let's just use the steps as they are returned from the service, and maybe we will need to inject the role.
-      
-      // Let's just use the returned steps, but maybe add roles if they're missing.
-      // The service provides steps, but the UI had slightly different steps. We'll adapt them.
-      // Oh wait, in careerService I wrote steps with 'id', 'phase', etc instead of the UI's format.
-      // Let me just provide the UI format from the service to make it easier, but I need to adapt what I returned.
-      // Actually, careerService.ts returned { title, steps: [{ id, phase, title, description, duration, requirements, milestones }] }.
-      // But CareerPathways.tsx expects steps: [{ title, role, desc, status, readiness, details, missingSkills, actions, time }].
-      
-      // I will map the careerService format to the UI format here.
-      
-      const uiSteps = [
-        { 
-          title: "Current Profile", 
-          role: data.title,
-          desc: "Your baseline skills and experience.", 
-          status: "current",
-          readiness: 100,
-          details: "You are currently building foundational skills in your domain. Focus on core competencies and delivering consistent value.",
-          actions: ["Refine core daily workflows", "Identify primary mentors", "Complete initial onboarding goals"]
-        },
-        { 
-          title: "Near-Term Target", 
-          role: userProfile.targetCareer || data.title,
-          desc: "Achievable within 3-6 months with focused upskilling.", 
-          status: "next",
-          readiness: 65,
-          details: "Requires mastering specific tools and demonstrating ability to work independently on mid-sized projects.",
-          missingSkills: ["Advanced Domain Tooling", "Cross-functional Comm", "Project Scoping"],
-          actions: ["Complete 2 intermediate certifications", "Lead a small cross-functional initiative", "Publish an internal case study"],
-          time: "3-6 months"
-        },
-        { 
-          title: "Intermediate Role", 
-          role: "Senior " + data.title,
-          desc: "Mid-level position requiring applied experience.", 
-          status: "future",
-          readiness: 25,
-          details: "Expects deep expertise in core areas, mentoring juniors, and contributing to strategic decisions.",
-          missingSkills: ["Strategic Thinking", "Mentorship", "System/Process Design"],
-          actions: ["Take ownership of a major metric", "Onboard and mentor 2 new team members", "Present strategy to leadership"],
-          time: "1-2 years"
-        },
-        { 
-          title: "Advanced Target", 
-          role: "Lead " + data.title,
-          desc: "Senior leadership or highly specialized role.", 
-          status: "future",
-          readiness: 5,
-          details: "Leading large initiatives, defining vision, and driving business-critical outcomes across the organization.",
-          missingSkills: ["Organizational Leadership", "Domain Mastery", "Business Strategy"],
-          actions: ["Drive a multi-quarter organizational pivot", "Establish external industry presence", "Manage a department budget"],
-          time: "3-5 years"
-        }
-      ];
-      setPathwayData({ domain: userProfile.careerDomain || 'Technology', steps: uiSteps })
+      const uiSteps = data.steps.map((step: any, index: number) => ({
+        title: step.title,
+        role: data.title,
+        desc: step.description,
+        status: index === 0 ? "current" : index === 1 ? "next" : "future",
+        readiness: index === 0 ? data.currentReadiness : Math.max(0, data.currentReadiness - index * 15),
+        details: step.description,
+        missingSkills: step.requirements,
+        actions: step.milestones.map((milestone: any) => milestone.label),
+        time: step.duration,
+      }));
+      setPathwayData({ domain: data.domain || careerDomain || '', steps: uiSteps })
     }
     load()
-  }, [userProfile])
+  }, [targetCareer, careerDomain, skills])
 
   const toggleStep = (index: number) => {
     setExpandedStep(expandedStep === index ? null : index)
   }
 
+  if (!userProfile?.targetCareer) return <ChooseTargetCareer message="Career trajectory requires the same target career used by the matching engine." />
   if (!pathwayData) {
     return <div className="p-8">Loading pathway...</div>
   }
@@ -121,7 +78,7 @@ export function CareerPathways() {
             <h2 className="font-semibold tracking-wide uppercase text-sm">Progression Pathways</h2>
           </div>
           <div className="flex items-center gap-2 px-3 py-1 bg-secondary text-muted-foreground text-xs font-semibold rounded-full border border-border">
-            SIMULATED PATHWAY
+            BACKEND PATHWAY
           </div>
         </motion.div>
         <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="text-3xl md:text-4xl font-bold tracking-tight">
@@ -165,7 +122,7 @@ export function CareerPathways() {
                    <div className="flex flex-col gap-1 w-24">
                      <div className="flex justify-between text-[10px] font-bold uppercase text-muted-foreground leading-none">
                        <span>Readiness</span>
-                       <span>{step.readiness}%</span>
+                       <span>{formatPercent(step.readiness)}</span>
                      </div>
                      <div className="w-full bg-border rounded-full h-1.5">
                        <div 

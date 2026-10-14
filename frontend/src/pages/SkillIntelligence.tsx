@@ -1,9 +1,12 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { Zap, Layers, ChevronRight, Target, CheckCircle2 } from "lucide-react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { DataParticles } from "../components/effects/DataParticles"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
+import { careerService } from "../lib/api/services/careerService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
+import { formatPercent } from "../lib/format"
 
 // Layout templates for nodes
 const NODE_TEMPLATES = [
@@ -21,13 +24,24 @@ export function SkillIntelligence() {
   const { profile } = useAuth()
   const userProfile = profile as UserProfile
   const targetRole = userProfile.targetCareer || "Undecided"
-  const domainSkills = userProfile.skills?.length ? userProfile.skills : ["React", "TypeScript", "Node.js", "System Design", "Testing", "UI/UX", "GraphQL", "Cloud"]
+  const domainSkills = userProfile.skills || []
   const [hoveredNode, setHoveredNode] = useState<string | null>(null)
+  const [gaps, setGaps] = useState<any[]>([])
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!userProfile.targetCareer) {
+      return
+    }
+    careerService.getSkillGaps({ targetCareer: userProfile.targetCareer, careerDomain: userProfile.careerDomain, skills: userProfile.skills || [] }).then(setGaps).catch((reason) => setError(reason instanceof Error ? reason.message : "Skill gap data unavailable"))
+  }, [userProfile.targetCareer, userProfile.careerDomain, userProfile.skills])
+
+  if (!userProfile.targetCareer) return <ChooseTargetCareer message="Skill gaps are measured against one authenticated target career." />
 
   // Map the domain skills onto the layout templates
   const SKILL_NODES = NODE_TEMPLATES.map((tmpl, i) => ({
     ...tmpl,
-    label: domainSkills[i] || `Skill ${i + 1}`
+    label: gaps[i]?.skill || domainSkills[i] || `Skill ${i + 1}`,
+    level: gaps[i]?.currentLevel ?? 0,
   }))
 
   return (
@@ -167,10 +181,9 @@ export function SkillIntelligence() {
               <Zap className="w-5 h-5 text-primary" /> Core Strengths
             </h2>
             <div className="space-y-6">
-              <ProficiencyBar label={domainSkills[0] || "Core Skill"} value={95} delay={0.4} evidence={["Resume: Senior Engineer", "Portfolio: GLIDE App"]} />
-              <ProficiencyBar label={domainSkills[1] || "Secondary Skill"} value={88} delay={0.5} evidence={["GitHub: 42 Commits", "Certification: AWS"]} />
-              <ProficiencyBar label={domainSkills[2] || "Tertiary Skill"} value={82} delay={0.6} evidence={["Resume: 3 YOE"]} />
-              <ProficiencyBar label={domainSkills[3] || "Foundation"} value={76} delay={0.7} />
+              {error && <p className="text-sm text-muted-foreground">{error}</p>}
+              {!error && !gaps.length && <p className="text-sm text-muted-foreground">Loading profile skill evidence…</p>}
+              {(gaps.length ? gaps.slice(0, 4) : domainSkills.slice(0, 4).map((skill) => ({ skill, currentLevel: 0 }))).map((gap: any, index: number) => <ProficiencyBar key={gap.skill} label={gap.skill} value={gap.currentLevel || 0} delay={0.4 + index * 0.1} />)}
             </div>
           </div>
 
@@ -182,14 +195,8 @@ export function SkillIntelligence() {
               <p className="text-xs text-muted-foreground mb-6">Target: {targetRole}</p>
               
               <div className="space-y-3">
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-card border border-border hover:bg-muted/50 transition-colors">
-                  <span className="font-medium text-sm">{domainSkills[6] || "Advanced Skill"}</span>
-                  <span className="text-[10px] uppercase font-bold tracking-widest text-destructive border border-destructive/20 bg-destructive/10 px-2.5 py-1 rounded-full">High</span>
-                </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-card border border-border hover:bg-muted/50 transition-colors">
-                  <span className="font-medium text-sm">{domainSkills[7] || "Testing / Validation"}</span>
-                  <span className="text-[10px] uppercase font-bold tracking-widest text-amber-500 border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 rounded-full">Med</span>
-                </div>
+                {(gaps.filter((gap) => gap.gap > 0).slice(0, 2)).map((gap) => <div key={gap.skill} className="flex items-center justify-between p-3.5 rounded-xl bg-card border border-border hover:bg-muted/50 transition-colors"><span className="font-medium text-sm">{gap.skill}</span><span className="text-[10px] uppercase font-bold tracking-widest text-amber-500 border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 rounded-full">{gap.importance}</span></div>)}
+                {gaps.length === 0 && <p className="text-sm text-muted-foreground">No skill gaps loaded yet.</p>}
               </div>
               
               <button className="w-full mt-8 flex items-center justify-center gap-2 py-3 bg-foreground text-background rounded-xl font-medium hover:bg-foreground/90 transition-colors group">
@@ -282,7 +289,7 @@ function ProficiencyBar({ label, value, delay, evidence }: { label: string, valu
     <div className="group">
       <div className="flex justify-between text-sm mb-2.5">
         <span className="font-medium text-foreground/80 group-hover:text-foreground transition-colors">{label}</span>
-        <span className="font-mono font-bold text-primary">{value}%</span>
+        <span className="font-mono font-bold text-primary">{formatPercent(value)}</span>
       </div>
       <div className="h-2 w-full bg-muted/50 rounded-full overflow-hidden">
         <motion.div 

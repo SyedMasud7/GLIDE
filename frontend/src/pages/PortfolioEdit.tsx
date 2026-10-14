@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { motion } from "framer-motion"
 import { Save, ArrowLeft, Image as ImageIcon, AlignLeft, Type, Link as LinkIcon, Eye, Plus, Trash2 } from "lucide-react"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { useAuth } from "../lib/auth"
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
 import { loadProjects, saveProjects } from "../lib/data/portfolio"
 import type { Project } from "../lib/data/portfolio"
@@ -11,52 +11,31 @@ export function PortfolioEdit() {
   const { profile, individualSession } = useAuth()
   const userProfile = profile as UserProfile
   const accountId = individualSession?.accountId || 'default';
-  
   const [searchParams] = useSearchParams()
   const projectId = searchParams.get('id')
-  const navigate = useNavigate()
+  const projects = loadProjects(accountId, userProfile)
 
-  const [projects, setProjects] = useState<Project[]>([])
-  const [project, setProject] = useState<Project | null>(null)
-  
-  const [title, setTitle] = useState("")
-  const [description, setDescription] = useState("")
-  const [content, setContent] = useState("")
-  const [tech, setTech] = useState<string[]>([])
-  
-  // New flexible fields
-  const [category, setCategory] = useState("Case Study")
-  const [role, setRole] = useState("")
-  const [date, setDate] = useState("")
-  const [outcomes, setOutcomes] = useState("")
-  const [status, setStatus] = useState<"Draft" | "Published">("Draft")
-  
+  if (!projectId && projects.length > 0) return <Navigate to={`/portfolio/edit?id=${projects[0].id}`} replace />
+  const initialProject = projectId ? projects.find((item) => item.id === projectId) : null
+  if (!initialProject) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
+  return <PortfolioEditForm key={initialProject.id} initialProject={initialProject} projects={projects} accountId={accountId} />
+}
+
+function PortfolioEditForm({ initialProject, projects, accountId }: { initialProject: Project; projects: Project[]; accountId: string }) {
+  const navigate = useNavigate()
+  const [project, setProject] = useState<Project>(initialProject)
+  const [title, setTitle] = useState(initialProject.title || "")
+  const [description, setDescription] = useState(initialProject.description || "")
+  const [content, setContent] = useState(initialProject.content || "")
+  const [tech, setTech] = useState<string[]>(initialProject.tech || [])
+  const [category, setCategory] = useState(initialProject.category || "Case Study")
+  const [role, setRole] = useState(initialProject.role || "")
+  const [date, setDate] = useState(initialProject.date || "")
+  const [outcomes, setOutcomes] = useState(initialProject.outcomes || "")
+  const [status, setStatus] = useState<"Draft" | "Published">(initialProject.status || "Draft")
   const [isSaved, setIsSaved] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState("")
-
-  useEffect(() => {
-    const allProjects = loadProjects(accountId, userProfile)
-    setProjects(allProjects)
-    
-    if (projectId) {
-      const p = allProjects.find(x => x.id === projectId)
-      if (p) {
-        setProject(p)
-        setTitle(p.title || "")
-        setDescription(p.description || "")
-        setContent(p.content || "")
-        setTech(p.tech || [])
-        setCategory(p.category || "Case Study")
-        setRole(p.role || "")
-        setDate(p.date || "")
-        setOutcomes(p.outcomes || "")
-        setStatus(p.status || "Draft")
-      }
-    } else if (allProjects.length > 0) {
-      navigate(`/portfolio/edit?id=${allProjects[0].id}`)
-    }
-  }, [projectId, accountId, userProfile, navigate])
 
   const handleSave = () => {
     if (!project) return;
@@ -85,7 +64,6 @@ export function PortfolioEdit() {
     const updatedProjects = projects.map(p => p.id === project.id ? updatedProject : p);
     saveProjects(accountId, updatedProjects);
     setProject(updatedProject);
-    setProjects(updatedProjects);
     
     // Simulate network delay for realistic feel
     setTimeout(() => {
@@ -115,8 +93,6 @@ export function PortfolioEdit() {
     setTech(tech.filter(x => x !== t));
     setIsSaved(false);
   }
-
-  if (!project) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
 
   return (
     <div className="flex flex-col h-full bg-background relative z-0">

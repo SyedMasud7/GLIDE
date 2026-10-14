@@ -1,43 +1,50 @@
 import { motion } from "framer-motion"
 import { Globe, TrendingUp, ArrowUpRight, ArrowDownRight, MapPin, Activity } from "lucide-react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Map from "react-map-gl/maplibre"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { AreaChart, Area, Tooltip, ResponsiveContainer } from 'recharts'
 
-const trendData = [
-  { month: 'Jan', roles: 800 },
-  { month: 'Feb', roles: 920 },
-  { month: 'Mar', roles: 850 },
-  { month: 'Apr', roles: 1050 },
-  { month: 'May', roles: 1100 },
-  { month: 'Jun', roles: 1240 },
-]
-
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
 
-import { marketService } from "../lib/api/services/marketService"
-import { useEffect } from "react"
+import { marketProviderMessage, marketService } from "../lib/api/services/marketService"
+import { ChooseTargetCareer } from "../components/ChooseTargetCareer"
 
+const LOCATION_VIEWPORTS: Record<string, { latitude: number; longitude: number; zoom: number }> = {
+  Bengaluru: { latitude: 12.9716, longitude: 77.5946, zoom: 9 },
+  Mumbai: { latitude: 19.076, longitude: 72.8777, zoom: 9 },
+  Delhi: { latitude: 28.6139, longitude: 77.209, zoom: 9 },
+  Hyderabad: { latitude: 17.385, longitude: 78.4867, zoom: 9 },
+  Chennai: { latitude: 13.0827, longitude: 80.2707, zoom: 9 },
+  Pune: { latitude: 18.5204, longitude: 73.8567, zoom: 9 },
+  Kolkata: { latitude: 22.5726, longitude: 88.3639, zoom: 9 },
+  London: { latitude: 51.5072, longitude: -0.1276, zoom: 9 },
+}
 export function MarketIntelligence() {
   const { profile } = useAuth()
   const userProfile = profile as UserProfile;
-  const domainSkills = userProfile.skills?.length ? userProfile.skills : ["Emerging Tech", "Legacy Tools", "Advanced Systems", "Core Platforms"];
   
-  const marketInt = marketService.getMarketIntelligence({ city: profile?.location || undefined });
-  const { latitude, longitude, zoom } = marketInt.geo;
-  
-  const [viewState, setViewState] = useState({ latitude, longitude, zoom })
-
+  const [marketInt, setMarketInt] = useState<Awaited<ReturnType<typeof marketService.getMarketIntelligence>> | null>(null)
+  const [forecast, setForecast] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    setViewState(prev => {
-      if (prev.latitude !== latitude || prev.longitude !== longitude) {
-        return { latitude, longitude, zoom };
-      }
-      return prev;
-    });
-  }, [latitude, longitude, zoom])
+    if (!userProfile.targetCareer || !userProfile.location) {
+      return
+    }
+    const query = { city: userProfile.location, career: userProfile.targetCareer, domain: userProfile.careerDomain }
+    Promise.all([marketService.getMarketIntelligence(query), marketService.getForecast(query)])
+      .then(([intelligence, forecastData]) => { setMarketInt(intelligence); setForecast(forecastData) })
+      .catch((reason) => setError(reason instanceof Error ? reason.message : "Market data unavailable"))
+  }, [userProfile.location, userProfile.targetCareer, userProfile.careerDomain])
+  const trendData = (forecast?.forecasts?.[0]?.forecast || []).map((point: any) => ({ month: point.periodStart, roles: Math.round(point.demandIndex) }))
+  const signals = marketInt?.signals || []
+  const viewportKey = marketInt?.location || userProfile.location?.split(',')[0]?.trim() || ''
+  const viewport = LOCATION_VIEWPORTS[viewportKey]
+
+  if (!userProfile.targetCareer || !userProfile.location) {
+    return <ChooseTargetCareer message="Set a target career and profile location before loading market intelligence or forecasts." />
+  }
 
 
   return (
@@ -69,7 +76,7 @@ export function MarketIntelligence() {
             transition={{ delay: 0.2 }}
             className="text-muted-foreground text-sm"
           >
-            Live demand forecasting and regional skill trends.
+            Reference demand forecasting and regional skill trends.
           </motion.p>
         </div>
           <div className="flex items-center gap-4 text-sm font-medium">
@@ -78,14 +85,22 @@ export function MarketIntelligence() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span className="text-emerald-500 font-mono text-xs tracking-widest uppercase font-semibold">Live Feed</span>
+            <span className="text-emerald-500 font-mono text-xs tracking-widest uppercase font-semibold">{marketInt?.providerStatus === "verified_live" ? "Verified Provider Feed" : marketInt?.providerStatus === "mixed" ? "Mixed Provider / Reference Feed" : "Reference Feed"}</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="px-4 py-1.5 bg-muted border border-border rounded-full font-mono text-xs text-foreground">
-              {profile?.location || "Bengaluru, Karnataka"}
+              {marketInt?.locationLabel || marketInt?.location || profile?.location || "Location not configured"}
             </div>
-            <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-sm">SIMULATION</span>
+              <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-sm">{marketInt?.providerStatus === "verified_live" ? "LIVE / VERIFIED" : marketInt?.providerStatus === "mixed" ? "MIXED SOURCES" : "REFERENCE / SIMULATION"}</span>
           </div>
+        </div>
+        <div className="text-[11px] text-muted-foreground md:text-right">
+          <span>Source: {marketInt?.source || "GLIDE reference catalog"}</span>
+          <span className="mx-2">·</span>
+          <span>{marketProviderMessage(marketInt?.providerStatus)}</span>
+          {marketInt?.freshness && <><span className="mx-2">·</span><span>Freshness: {marketInt.freshness}</span></>}
+          {marketInt?.retrievedAt && <><span className="mx-2">·</span><span>Retrieved: {new Date(marketInt.retrievedAt).toLocaleString()}</span></>}
+          {marketInt?.sourceUrl && <><span className="mx-2">·</span><a className="underline" href={marketInt.sourceUrl} target="_blank" rel="noreferrer">Provider source</a></>}
         </div>
       </header>
 
@@ -104,15 +119,15 @@ export function MarketIntelligence() {
               <Activity className="w-4 h-4 text-primary" /> Regional Forecast
             </h2>
             <div className="flex items-end justify-between mb-2">
-              <div className="text-4xl md:text-5xl font-black font-mono tracking-tighter">1,240</div>
+              <div className="text-4xl md:text-5xl font-black font-mono tracking-tighter">{forecast?.forecasts?.[0]?.forecast?.[0]?.demandIndex ? Math.round(forecast.forecasts[0].forecast[0].demandIndex) : "—"}</div>
             </div>
             <div className="flex items-center text-emerald-500 font-bold mb-4 text-sm bg-emerald-500/10 w-max px-2.5 py-1 rounded-md">
-                <ArrowUpRight className="w-4 h-4 mr-1" /> +18.4% <span className="text-muted-foreground ml-2 font-semibold text-[10px] uppercase tracking-wider">30 Days</span>
+                <ArrowUpRight className="w-4 h-4 mr-1" /> {forecast?.forecasts?.[0]?.trend || "Reference trend unavailable"} <span className="text-muted-foreground ml-2 font-semibold text-[10px] uppercase tracking-wider">Forecast</span>
             </div>
             
             <div className="mt-8 h-32 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trendData} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>
+              {trendData.length > 0 ? <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={trendData} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorRoles" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3}/>
@@ -125,19 +140,24 @@ export function MarketIntelligence() {
                   />
                   <Area type="monotone" dataKey="roles" stroke="var(--primary)" strokeWidth={2} fillOpacity={1} fill="url(#colorRoles)" />
                 </AreaChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer> : <p className="text-sm text-muted-foreground">{forecast?.referenceDataNotice || "Insufficient contiguous reference data for this forecast."}</p>}
             </div>
+            {forecast?.forecasts?.[0] && <p className="mt-3 text-[11px] text-muted-foreground">
+              Source: {forecast.forecasts[0].source || "GLIDE reference catalog"} · Status: {forecast.forecasts[0].providerStatus === "verified_live" ? "verified live" : "reference/simulation"}
+              {forecast.forecasts[0].sourceFreshness ? ` · Freshness: ${forecast.forecasts[0].sourceFreshness}` : ""}
+            </p>}
           </div>
 
           <div className="level-3 rounded-2xl p-6 flex-1">
             <h2 className="text-xs font-bold tracking-widest text-muted-foreground mb-6 uppercase flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-amber-500" /> Rising Skills
+              <TrendingUp className="w-4 h-4 text-amber-500" /> {marketInt?.signalKind === 'roles' ? 'Market Signals' : 'Rising Skills'}
             </h2>
             <div className="space-y-4">
-              <TrendItem name={domainSkills[0] || "Emerging Tech"} val="+24%" up />
-              <TrendItem name={domainSkills[2] || "Advanced Systems"} val="+12%" up />
-              <TrendItem name={domainSkills[4] || "Core Platforms"} val="+8%" up />
-              <TrendItem name={domainSkills[1] || "Legacy Tools"} val="-15%" up={false} />
+              {error && <p className="text-sm text-muted-foreground">{error}</p>}
+              {!error && !marketInt && <p className="text-sm text-muted-foreground">Loading market signals…</p>}
+              {signals.map((signal: any) => <TrendItem key={signal.id} name={signal.title} val={signal.demand} up={signal.trend !== 'down'} />)}
+              {marketInt && signals.length === 0 && <p className="text-sm text-muted-foreground">No controlled signals are available for this location.</p>}
+              {marketInt?.signalKind === 'roles' && signals.length > 0 && <p className="text-[11px] text-muted-foreground">Skill-level reference signals were not returned; showing available role signals instead.</p>}
             </div>
           </div>
         </motion.div>
@@ -156,13 +176,13 @@ export function MarketIntelligence() {
           </div>
 
           <div className="w-full h-full rounded-[1rem] overflow-hidden relative bg-muted">
-            <Map
-              {...viewState}
-              onMove={evt => setViewState(evt.viewState)}
+            {viewport ? <Map
+              key={viewportKey}
+              initialViewState={viewport}
               mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
               style={{ width: '100%', height: '100%' }}
             >
-              {/* Custom overlay to simulate heatmap data since we don't have a real tileset source here */}
+              {/* The API supplies the signal values; this layer remains presentation-only. */}
               <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 bg-primary/20 rounded-full blur-3xl pointer-events-none animate-pulse" />
               <div className="absolute top-[40%] left-[45%] -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
               <div className="absolute top-[60%] left-[60%] -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none animate-pulse" style={{ animationDelay: '1s' }} />
@@ -171,7 +191,7 @@ export function MarketIntelligence() {
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.5 }} className="absolute top-[50%] left-[50%] -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-primary rounded-full border-2 border-background shadow-[0_0_10px_rgba(59,130,246,0.5)]" />
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.6 }} className="absolute top-[42%] left-[46%] -translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-primary rounded-full border-2 border-background shadow-[0_0_8px_rgba(59,130,246,0.3)]" />
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.7 }} className="absolute top-[58%] left-[55%] -translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-primary rounded-full border-2 border-background shadow-[0_0_8px_rgba(59,130,246,0.3)]" />
-            </Map>
+            </Map> : <div className="h-full flex items-center justify-center p-8 text-center text-sm text-muted-foreground">No controlled map viewport is available for {marketInt?.locationLabel || userProfile.location}. GLIDE will not substitute another city.</div>}
           </div>
         </motion.div>
 

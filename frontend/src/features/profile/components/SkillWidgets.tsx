@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { CheckCircle2 } from "lucide-react"
+import { formatPercent } from "../../../lib/format"
 
 export function LegendBadge({ color, label }: { color: string, label: string }) {
   return (
@@ -80,7 +81,7 @@ export function ProficiencyBar({ label, value, delay, evidence }: { label: strin
     <div className="group">
       <div className="flex justify-between text-sm mb-2.5">
         <span className="font-medium text-foreground/80 group-hover:text-foreground transition-colors">{label}</span>
-        <span className="font-mono font-bold text-primary">{value}%</span>
+        <span className="font-mono font-bold text-primary">{formatPercent(value)}</span>
       </div>
       <div className="h-2 w-full bg-muted/50 rounded-full overflow-hidden">
         <motion.div 

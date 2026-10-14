@@ -1,9 +1,10 @@
-import { useMemo } from "react"
+import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
 import { Building2, Users, Briefcase, AlertTriangle, ArrowRight, Activity, Zap, Target } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../../lib/auth"
+import { useAuth } from "../../lib/useAuth"
 import type { OrganisationProfile } from "../../lib/auth"
+import { organisationService } from "../../lib/api/services/organisationService"
 
 export function OrgDashboard() {
   const { profile } = useAuth();
@@ -12,36 +13,23 @@ export function OrgDashboard() {
   // Cast the profile since we know we're in the org portal
   const orgProfile = profile as OrganisationProfile | null;
 
-  // Memoize demo data so it doesn't recalculate unnecessarily
-  const demoData = useMemo(() => {
-    // We base the demo numbers loosely on the org size if provided, otherwise defaults
-    const baseEmployees = orgProfile?.size === "1000-5000" ? 2450 : orgProfile?.size === "5000+" ? 8400 : 350;
-    
-    return {
-      employees: baseEmployees,
-      openRoles: Math.floor(baseEmployees * 0.05),
-      skillGapIndex: orgProfile?.industry === "Technology" ? "High" : "Medium",
-      departments: Math.max(3, Math.floor(baseEmployees / 100)),
-      criticalShortages: [
-        { skill: orgProfile?.industry === "Technology" ? "Cloud Architecture" : "Data Analysis", level: "Critical", trend: "Increasing" },
-        { skill: "AI/ML Integration", level: "High", trend: "Increasing" },
-        { skill: "Technical Product Mgt", level: "Medium", trend: "Stable" }
-      ],
-      emergingSkills: [
-        { skill: "Generative AI", demand: "+45%" },
-        { skill: "Cybersecurity", demand: "+22%" },
-        { skill: "Sustainable Tech", demand: "+18%" }
-      ],
-      readinessScore: 68
-    }
-  }, [orgProfile]);
+  const [commandCenter, setCommandCenter] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getCommandCenter().then(setCommandCenter).catch((reason) => setError(reason instanceof Error ? reason.message : 'Organisation intelligence unavailable')) }, [])
+  const demoData = {
+    employees: '—', openRoles: commandCenter?.highPriorityTalentNeeds?.length || 0,
+    skillGapIndex: commandCenter?.criticalSkillGaps?.length ? 'Needs attention' : 'No critical gaps',
+    departments: new Set((commandCenter?.roleDemandIndicators || []).map((item: any) => item.domain)).size,
+    criticalShortages: (commandCenter?.criticalSkillGaps || []).map((item: any) => ({ skill: item.capability, level: item.severity, trend: 'Reference signal' })),
+    readinessScore: commandCenter?.coveragePercent || 0,
+  }
 
-  if (!orgProfile) {
+  if (!orgProfile || !commandCenter) {
     return (
       <div className="p-8 max-w-7xl mx-auto w-full flex justify-center items-center h-64">
         <div className="animate-pulse flex flex-col items-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Loading Organisation Data...</p>
+          <p className="text-muted-foreground">{error || 'Loading Organisation Data...'}</p>
         </div>
       </div>
     )
@@ -77,7 +65,7 @@ export function OrgDashboard() {
           What is happening?
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <StatCard title="Total Employees" value={demoData.employees.toLocaleString()} icon={<Users />} trend="+4% this year" />
+          <StatCard title="Employee Records" value={demoData.employees} icon={<Users />} trend="Not supplied to GLIDE" />
           <StatCard title="Open Roles" value={demoData.openRoles.toString()} icon={<Briefcase />} trend="8 urgent" />
           <StatCard title="Skill Gap Index" value={demoData.skillGapIndex} icon={<AlertTriangle />} trend="Needs attention" />
           <StatCard title="Departments" value={demoData.departments.toString()} icon={<Building2 />} trend="Active" />
@@ -126,7 +114,7 @@ export function OrgDashboard() {
             </div>
             <h3 className="text-lg font-semibold mb-4">Critical Shortages</h3>
             <ul className="space-y-4">
-              {demoData.criticalShortages.map((item, idx) => (
+              {demoData.criticalShortages.map((item: any, idx: number) => (
                 <li key={idx} className="flex flex-col pb-3 border-b border-border last:border-0 last:pb-0">
                   <div className="flex justify-between items-center mb-1">
                     <span className="font-medium">{item.skill}</span>
@@ -139,6 +127,7 @@ export function OrgDashboard() {
                   <span className="text-xs text-muted-foreground">Trend: {item.trend} demand</span>
                 </li>
               ))}
+              {demoData.criticalShortages.length === 0 && <li className="text-sm text-muted-foreground">No critical reference gaps returned.</li>}
             </ul>
           </div>
         </div>
@@ -175,7 +164,7 @@ export function OrgDashboard() {
   )
 }
 
-function StatCard({ title, value, icon, trend }: { title: string, value: string, icon: React.ReactNode, trend: string }) {
+function StatCard({ title, value, icon, trend }: { title: string, value: string | number, icon: React.ReactNode, trend: string }) {
   return (
     <div className="p-6 rounded-2xl border border-border bg-card/40 backdrop-blur-sm flex flex-col relative overflow-hidden">
       <div className="absolute top-3 right-3 bg-blue-50 text-blue-700 text-[9px] font-bold px-1.5 py-0.5 rounded-sm uppercase tracking-wider border border-blue-200">

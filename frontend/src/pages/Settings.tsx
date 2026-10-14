@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { motion } from "framer-motion"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
-import { Save, User, BookOpen, Compass, Briefcase, Check } from "lucide-react"
-
+import { Save, User, BookOpen, Compass, Briefcase, MapPin, Check, AlertCircle } from "lucide-react"
+import { DOMAINS } from "../lib/data/taxonomy"
 
 export function Settings() {
   const { profile, updateIndividualProfile } = useAuth()
@@ -12,6 +12,9 @@ export function Settings() {
   const [formData, setFormData] = useState({
     name: userProfile.name || "",
     major: userProfile.major || "",
+    headline: userProfile.headline || "",
+    phone: userProfile.phone || "",
+    location: userProfile.location || "",
     careerDomain: userProfile.careerDomain || "",
     targetCareer: userProfile.targetCareer || "",
     interests: userProfile.interests?.join(", ") || "",
@@ -19,22 +22,27 @@ export function Settings() {
   
   const [isSaving, setIsSaving] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setError(null)
     setIsSaving(true)
-    
-    setTimeout(() => {
-      updateIndividualProfile({
+    try {
+      await updateIndividualProfile({
         name: formData.name,
         major: formData.major,
+        headline: formData.headline,
+        phone: formData.phone,
+        location: formData.location,
         careerDomain: formData.careerDomain,
         targetCareer: formData.targetCareer,
         interests: formData.interests.split(",").map(i => i.trim()).filter(Boolean),
       })
-      setIsSaving(false)
       setIsSaved(true)
       setTimeout(() => setIsSaved(false), 3000)
-    }, 600)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Failed to save profile changes.")
+    } finally { setIsSaving(false) }
   }
 
   return (
@@ -71,6 +79,18 @@ export function Settings() {
                 onChange={e => setFormData({ ...formData, name: e.target.value })}
                 className="w-full px-4 py-2.5 bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50" 
               />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Headline</label>
+              <input type="text" value={formData.headline} onChange={e => setFormData({ ...formData, headline: e.target.value })} placeholder="e.g. Graduate software developer" className="w-full px-4 py-2.5 bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Phone</label>
+              <input type="tel" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} className="w-full px-4 py-2.5 bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium flex items-center gap-2"><MapPin className="w-4 h-4 text-muted-foreground" />Location</label>
+              <input type="text" value={formData.location} onChange={e => setFormData({ ...formData, location: e.target.value })} placeholder="e.g. Bengaluru" className="w-full px-4 py-2.5 bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50" />
             </div>
           </div>
         </motion.section>
@@ -113,15 +133,7 @@ export function Settings() {
                 className="w-full px-4 py-3 bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 appearance-none" 
               >
                 <option value="">Select Domain</option>
-                {[
-                  "Technology & Engineering",
-                  "Data & AI",
-                  "Design & User Experience",
-                  "Product Management",
-                  "Marketing & Growth",
-                  "Sales & Revenue",
-                  "Operations & Strategy"
-                ].map(d => <option key={d} value={d}>{d}</option>)}
+                {DOMAINS.concat(formData.careerDomain && !DOMAINS.includes(formData.careerDomain) ? [formData.careerDomain] : []).map(d => <option key={d} value={d}>{d}</option>)}
               </select>
             </div>
 
@@ -149,6 +161,8 @@ export function Settings() {
             </div>
           </div>
         </motion.section>
+
+        {error && <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</div>}
 
         <motion.div 
           initial={{ opacity: 0 }}

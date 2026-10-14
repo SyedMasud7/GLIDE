@@ -14,7 +14,7 @@ export interface SimulatorResult {
 
 const STORAGE_KEY_PREFIX = "glide_simulator_";
 
-export function loadSimulatorState(accountId: string, defaultDomain: string, defaultTarget: string): SimulatorState {
+export function loadSimulatorState(accountId: string, _defaultDomain: string, defaultTarget: string): SimulatorState {
   try {
     const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${accountId}`);
     if (raw) {
@@ -28,7 +28,7 @@ export function loadSimulatorState(accountId: string, defaultDomain: string, def
   }
   
   return {
-    targetCareer: defaultTarget !== "Undecided" ? defaultTarget : (defaultDomain === "Technology" ? "Senior Full Stack Engineer" : "Senior Role"),
+    targetCareer: defaultTarget !== "Undecided" ? defaultTarget : "Undecided",
     horizonMonths: 6,
     hypotheticalSkills: []
   };

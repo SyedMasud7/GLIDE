@@ -1,7 +1,7 @@
 import { motion } from "framer-motion"
 import { Sparkles, Globe, ChevronRight } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
 import { createProject } from "../lib/data/portfolio"
 

@@ -1,186 +1,74 @@
-import type { Account, PortalContext } from '../../../types/auth';
-export async function hashPassword(password: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-const DEMO_CREDENTIALS: Record<string, string> = {
-  "demo": "glide2024!",
-  "org_demo": "glide2024!"
-};
+import { apiClient, clearAccessToken, getAccessToken, getPersistentValue, removePersistentValue, setAccessToken, setPersistentValue, type AuthContext } from '../client';
+import type { Account, OrganisationProfile, PortalContext, UserProfile } from '../../../types/auth';
 
-const ACCOUNTS_KEY = 'glide_accounts';
+export interface AccountSession { isAuthenticated: boolean; accountId: string | null }
+export interface SessionData { activePortal: PortalContext; individualSession: AccountSession; organisationSession: AccountSession }
+type AuthUser = { id: string; email: string; firstName?: string | null; lastName?: string | null; companyName?: string | null; accountType?: string; organisationType?: string; profile?: unknown };
+type AuthResponse = { token: string; user?: AuthUser; organisation?: AuthUser };
+
 const SESSION_KEY = 'glide_session';
+const emptySession = (): SessionData => ({ activePortal: 'individual', individualSession: { isAuthenticated: false, accountId: null }, organisationSession: { isAuthenticated: false, accountId: null } });
 
-export interface AccountSession {
-  isAuthenticated: boolean;
-  accountId: string | null;
+function contextUser(context: PortalContext, response: AuthResponse): AuthUser | undefined { return context === 'organisation' ? response.organisation : response.user; }
+function accountFromUser(user: AuthUser, context: PortalContext): Account { return { id: user.id, username: user.email, passwordHash: '', createdAt: '', accountType: context }; }
+
+export function mapIndividualProfile(value: any): UserProfile {
+  const education = value?.education || [];
+  return { id: value?.id, firstName: value?.firstName, lastName: value?.lastName, name: [value?.firstName, value?.lastName].filter(Boolean).join(' '), interests: value?.interests || [], careerDomain: value?.careerDomain, targetCareer: value?.targetCareer, headline: value?.headline, phone: value?.phone, location: value?.location, major: education[0]?.fieldOfStudy || education[0]?.degree, skills: (value?.skills || []).map((skill: any) => skill.name || skill), education, experience: value?.experience || [], certifications: value?.certifications || [], resumeProcessed: Boolean(value?.resumeProcessed) };
 }
-
-export interface SessionData {
-  activePortal: PortalContext;
-  individualSession: AccountSession;
-  organisationSession: AccountSession;
+export function mapOrganisationProfile(value: any): OrganisationProfile {
+  return { id: value?.id, name: value?.companyName, companyName: value?.companyName, type: value?.organisationType || value?.type, industry: value?.industry, size: value?.size, location: value?.location, goals: value?.settings?.goals || [] };
 }
 
 export const authService = {
-  getAccounts(): Account[] {
-    try {
-      const stored = localStorage.getItem(ACCOUNTS_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  },
-
-  saveAccounts(accounts: Account[]) {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-  },
-
   getSession(): SessionData | null {
     try {
-      const stored = localStorage.getItem(SESSION_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        
-        // Migration logic for old session format
-        if (parsed.accountId !== undefined || parsed.isAuthenticated !== undefined) {
-          const accounts = this.getAccounts();
-          
-          let individualSession = { isAuthenticated: false, accountId: null as string | null };
-          let organisationSession = { isAuthenticated: false, accountId: null as string | null };
-          
-          if (parsed.accountId) {
-            const account = accounts.find(a => a.id === parsed.accountId);
-            if (account) {
-              if (account.accountType === 'individual') {
-                individualSession = { isAuthenticated: true, accountId: account.id };
-              } else if (account.accountType === 'organisation') {
-                organisationSession = { isAuthenticated: true, accountId: account.id };
-              }
-            }
-          } else if (parsed.individualId || parsed.organisationId) {
-             if (parsed.individualId) {
-                 const account = accounts.find(a => a.id === parsed.individualId);
-                 if (account && account.accountType === 'individual') {
-                     individualSession = { isAuthenticated: true, accountId: parsed.individualId };
-                 }
-             }
-             if (parsed.organisationId) {
-                 const account = accounts.find(a => a.id === parsed.organisationId);
-                 if (account && account.accountType === 'organisation') {
-                     organisationSession = { isAuthenticated: true, accountId: parsed.organisationId };
-                 }
-             }
-          }
-          
-          return {
-            activePortal: parsed.activePortal || 'individual',
-            individualSession,
-            organisationSession
-          };
-        }
-        
-        // Validate new session format against accounts
-        const accounts = this.getAccounts();
-        if (parsed.individualSession?.accountId) {
-            const account = accounts.find(a => a.id === parsed.individualSession.accountId);
-            if (!account || account.accountType !== 'individual') {
-                parsed.individualSession = { isAuthenticated: false, accountId: null };
-            }
-        }
-        if (parsed.organisationSession?.accountId) {
-            const account = accounts.find(a => a.id === parsed.organisationSession.accountId);
-            if (!account || account.accountType !== 'organisation') {
-                parsed.organisationSession = { isAuthenticated: false, accountId: null };
-            }
-        }
-        
-        return parsed;
-      }
-    } catch (e) {
-      console.error('Failed to parse auth session', e);
-    }
-    return null;
+      const parsed = JSON.parse(getPersistentValue(SESSION_KEY) || 'null');
+      if (!parsed || typeof parsed !== 'object') return null;
+      const initial = emptySession();
+      return {
+        activePortal: parsed.activePortal === 'organisation' ? 'organisation' : 'individual',
+        individualSession: { ...initial.individualSession, ...(parsed.individualSession || {}) },
+        organisationSession: { ...initial.organisationSession, ...(parsed.organisationSession || {}) },
+      };
+    } catch { return null; }
   },
-
-  saveSession(session: SessionData) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  saveSession(session: SessionData) { setPersistentValue(SESSION_KEY, JSON.stringify(session)); },
+  clearSession() { removePersistentValue(SESSION_KEY); clearAccessToken('individual'); clearAccessToken('organisation'); },
+  async login(email: string, password: string, context: PortalContext) {
+    try {
+      const response = (await apiClient.post<AuthResponse>(`/api/v1/auth/${context}/login`, { email, password }, { authContext: context })).data;
+      const user = contextUser(context, response);
+      if (!user) return { success: false, error: 'The API returned an invalid session.' };
+      setAccessToken(context, response.token);
+      return { success: true, accountId: user.id, account: accountFromUser(user, context), user };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : 'Unable to sign in.' }; }
   },
-
-  clearSession() {
-    localStorage.removeItem(SESSION_KEY);
+  async createAccount(email: string, password: string, context: PortalContext) {
+    const local = email.trim().split('@')[0].replace(/[._-]+/g, ' ').trim();
+    const words = local.split(/\s+/).filter(Boolean);
+    try {
+      const body = context === 'individual'
+        ? { email, password, accountType: 'professional', firstName: words[0] || 'GLIDE', lastName: words.slice(1).join(' ') || 'User' }
+        : { email, password, organisationType: 'business', companyName: words.map((word) => word[0]?.toUpperCase() + word.slice(1)).join(' ') || 'New Organisation' };
+      const response = (await apiClient.post<AuthResponse>(`/api/v1/auth/${context}/register`, body, { authContext: context })).data;
+      const user = contextUser(context, response);
+      if (!user) return { success: false, error: 'The API returned an invalid session.' };
+      setAccessToken(context, response.token);
+      return { success: true, accountId: user.id, account: accountFromUser(user, context), user };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : 'Unable to create the account.' }; }
   },
-
-  async initializeDemoAccounts() {
-    const accounts = this.getAccounts();
-    if (accounts.length === 0) {
-      const newAccounts: Account[] = [];
-      for (const [username, password] of Object.entries(DEMO_CREDENTIALS)) {
-        const passwordHash = await hashPassword(password as string);
-        newAccounts.push({
-          id: `demo_${username}`,
-          username: username.toLowerCase(),
-          passwordHash,
-          createdAt: new Date().toISOString(),
-          accountType: 'individual',
-        });
-      }
-      this.saveAccounts(newAccounts);
-    }
+  async restore(context: PortalContext) {
+    if (!getAccessToken(context)) return null;
+    try {
+      const response = (await apiClient.get<any>(`/api/v1/auth/${context}/session`, { authContext: context })).data;
+      const user = context === 'organisation' ? response.organisation : response.user;
+      return user ? { accountId: user.id, user } : null;
+    } catch { clearAccessToken(context); return null; }
   },
-
-  hasAccessToPortal(accountId: string, context: PortalContext): boolean {
-    const accounts = this.getAccounts();
-    const account = accounts.find(a => a.id === accountId);
-    if (!account) return false;
-    
-    return account.accountType === context;
+  async logout(context: PortalContext) {
+    try { if (getAccessToken(context)) await apiClient.post(`/api/v1/auth/${context}/logout`, undefined, { authContext: context }); } finally { clearAccessToken(context); }
   },
-
-  async login(username: string, passwordUnHashed: string, context: PortalContext) {
-    const accounts = this.getAccounts();
-    const normalizedUsername = username.toLowerCase();
-    const account = accounts.find(a => a.username === normalizedUsername);
-    
-    if (!account) {
-      return { success: false, error: "Invalid username or password." };
-    }
-
-    if (account.accountType !== context) {
-      return { success: false, error: `This account is not a valid ${context} account.` };
-    }
-
-    const inputHash = await hashPassword(passwordUnHashed);
-    if (account.passwordHash !== inputHash) {
-      return { success: false, error: "Invalid username or password." };
-    }
-
-    return { success: true, accountId: account.id, account };
-  },
-
-  async createAccount(username: string, passwordUnHashed: string, context: PortalContext) {
-    const accounts = this.getAccounts();
-    const normalizedUsername = username.toLowerCase();
-    
-    if (accounts.some(a => a.username === normalizedUsername)) {
-      return { success: false, error: "An account with this username already exists." };
-    }
-
-    const passwordHash = await hashPassword(passwordUnHashed);
-    const newAccount: Account = {
-      id: crypto.randomUUID(),
-      username: normalizedUsername,
-      passwordHash,
-      createdAt: new Date().toISOString(),
-      accountType: context,
-    };
-
-    accounts.push(newAccount);
-    this.saveAccounts(accounts);
-    
-    return { success: true, accountId: newAccount.id, account: newAccount };
-  }
 };
+
+export type { Account, AuthContext, OrganisationProfile, PortalContext, UserProfile };

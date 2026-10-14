@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { LiveStatusTicker } from "../components/LiveStatusTicker"
 import { AmbientBackground } from "../components/effects/AmbientBackground"
 import { GlobalSearch } from "../components/ui/GlobalSearch"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import { useNavigate } from "react-router-dom"
 
 function ProfileSwitcher() {

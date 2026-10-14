@@ -1,11 +1,9 @@
-import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Briefcase, LayoutTemplate, Link as LinkIcon, Plus, Eye, Code, ExternalLink } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
-import { useAuth } from "../lib/auth"
+import { useAuth } from "../lib/useAuth"
 import type { UserProfile } from "../lib/auth"
 import { loadProjects, createProject } from "../lib/data/portfolio"
-import type { Project } from "../lib/data/portfolio"
 
 export function Portfolio() {
   const { profile, individualSession } = useAuth()
@@ -13,11 +11,7 @@ export function Portfolio() {
   const accountId = individualSession?.accountId || 'default';
   const navigate = useNavigate();
   
-  const [projects, setProjects] = useState<Project[]>([]);
-
-  useEffect(() => {
-    setProjects(loadProjects(accountId, userProfile));
-  }, [accountId, userProfile]);
+  const projects = loadProjects(accountId, userProfile);
 
   const handleCreateNew = () => {
     const newProj = createProject(accountId, userProfile, 'blueprint');

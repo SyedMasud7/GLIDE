@@ -1,7 +1,12 @@
 import { motion } from "framer-motion"
 import { Target, Globe, BarChart3 } from "lucide-react"
+import { useEffect, useState } from "react"
+import { organisationService } from "../../lib/api/services/organisationService"
 
 export function OrgMarketIntelligence() {
+  const [data, setData] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { organisationService.getRoleDemand().then(setData).catch((reason) => setError(reason instanceof Error ? reason.message : 'Organisation market data unavailable')) }, [])
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto w-full">
       <header className="mb-8">
@@ -24,7 +29,7 @@ export function OrgMarketIntelligence() {
             Regional Talent Density
           </h3>
           <div className="flex-1 flex items-center justify-center border-2 border-dashed border-border rounded-xl bg-muted/20 text-muted-foreground">
-            [Map Visualization Placeholder]
+            {error || (data ? `${data.roles?.length || 0} role demand indicators returned for ${data.context?.location?.name || 'the configured location'}.` : 'Loading organisation market data…')}
           </div>
         </motion.div>
 
@@ -35,30 +40,25 @@ export function OrgMarketIntelligence() {
           </h3>
           <div className="flex-1 flex flex-col justify-center gap-4">
             <div>
+              <div className="flex justify-between text-sm mb-1"><span>Top reference role demand</span><span className="font-bold">{data?.roles?.[0] ? `${Math.round(data.roles[0].demandIndex)} / 100` : '—'}</span></div>
+              <div className="h-3 bg-muted rounded-full overflow-hidden"><div className="h-full bg-primary" style={{ width: `${Math.min(100, data?.roles?.[0]?.demandIndex || 0)}%` }} /></div>
+            </div>
+            <div>
               <div className="flex justify-between text-sm mb-1">
-                <span>Your Organisation</span>
-                <span className="font-bold">Avg. $125k</span>
+                <span>Reference skills returned</span>
+                <span className="font-bold">{data?.skills?.length ?? '—'}</span>
               </div>
               <div className="h-3 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-primary w-[60%]" />
+                <div className="h-full bg-foreground/20" style={{ width: `${Math.min(100, (data?.skills?.length || 0) * 10)}%` }} />
               </div>
             </div>
             <div>
               <div className="flex justify-between text-sm mb-1">
-                <span>Industry Average</span>
-                <span className="font-bold">Avg. $132k</span>
+                <span>Source note</span>
+                <span className="font-bold">Anonymized</span>
               </div>
               <div className="h-3 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-foreground/20 w-[65%]" />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-sm mb-1">
-                <span>Top Tier</span>
-                <span className="font-bold">Avg. $155k</span>
-              </div>
-              <div className="h-3 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-foreground/20 w-[80%]" />
+                <div className="h-full bg-foreground/20 w-[30%]" />
               </div>
             </div>
           </div>

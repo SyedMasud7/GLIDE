@@ -1,35 +1,23 @@
+import { apiClient } from '../client';
+import { mapOrganisationProfile } from './authService';
 import type { OrganisationProfile } from '../../../types/auth';
 
 export const organisationProfileService = {
-  getProfileKey(accountId: string) {
-    return `glide_org_profile_${accountId}`;
-  },
-
-  getProfile(accountId: string): { profile: OrganisationProfile, onboardingComplete: boolean } | null {
+  async getProfile(): Promise<{ profile: OrganisationProfile; onboardingComplete: boolean } | null> {
     try {
-      const stored = localStorage.getItem(this.getProfileKey(accountId));
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch (e) {
-      console.error('Failed to parse organisation profile', e);
-    }
-    return null;
+      const profile = (await apiClient.get<any>('/api/v1/organisation/profile', { authContext: 'organisation' })).data;
+      return { profile: mapOrganisationProfile(profile), onboardingComplete: Boolean(profile.companyName && profile.industry && profile.size && profile.location) };
+    } catch { return null; }
   },
-
-  saveProfile(accountId: string, profile: OrganisationProfile, onboardingComplete: boolean) {
-    localStorage.setItem(this.getProfileKey(accountId), JSON.stringify({ profile, onboardingComplete }));
+  async updateProfile(updates: Partial<OrganisationProfile>): Promise<OrganisationProfile> {
+    const payload: Record<string, unknown> = {};
+    if (updates.type !== undefined) payload.organisationType = updates.type.toLowerCase();
+    if (updates.companyName !== undefined || updates.name !== undefined) payload.companyName = updates.companyName || updates.name;
+    if (updates.industry !== undefined) payload.industry = updates.industry;
+    if (updates.size !== undefined) payload.size = updates.size;
+    if (updates.location !== undefined) payload.location = updates.location;
+    if (updates.goals !== undefined) payload.settings = { goals: updates.goals };
+    const profile = (await apiClient.patch<any>('/api/v1/organisation/profile', payload, { authContext: 'organisation' })).data;
+    return mapOrganisationProfile(profile);
   },
-
-  updateProfile(accountId: string, updates: Partial<OrganisationProfile>) {
-    const data = this.getProfile(accountId) || { profile: {}, onboardingComplete: false };
-    const newProfile = { ...data.profile, ...updates };
-    this.saveProfile(accountId, newProfile, data.onboardingComplete);
-    return newProfile;
-  },
-
-  completeOnboarding(accountId: string) {
-    const data = this.getProfile(accountId) || { profile: {}, onboardingComplete: false };
-    this.saveProfile(accountId, data.profile, true);
-  }
 };

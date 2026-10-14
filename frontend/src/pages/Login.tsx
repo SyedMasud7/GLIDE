@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '../lib/auth';
+import { useAuth } from '../lib/useAuth';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { PortalContext } from '../lib/auth';
 import { ArrowRight, Briefcase, User as UserIcon } from 'lucide-react';
@@ -34,7 +34,9 @@ export function Login() {
     e.preventDefault();
     setError('');
     
-    const dest = context === 'organisation' ? '/organisation-portal' : '/dashboard';
+    const dest = context === 'organisation'
+      ? '/organisation-portal'
+      : isLogin ? '/dashboard' : '/onboarding';
 
     if (isLogin) {
       const res = await login(username, password, context);
@@ -120,14 +122,14 @@ export function Login() {
               )}
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Username</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-colors outline-none"
-                  placeholder="Enter your username"
+                  placeholder="Enter your email"
                 />
               </div>
               
@@ -161,19 +163,8 @@ export function Login() {
               </button>
             </div>
             
-            {/* Demo Hint */}
             <div className="mt-8 pt-6 border-t border-slate-100">
-              <p className="text-xs text-slate-400 text-center uppercase tracking-wider font-medium mb-3">Demo Credentials</p>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-slate-500">
-                  <span className="font-medium text-slate-700">user:</span> demo<br/>
-                  <span className="font-medium text-slate-700">pass:</span> demo123
-                </div>
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-slate-500">
-                  <span className="font-medium text-slate-700">user:</span> sarah<br/>
-                  <span className="font-medium text-slate-700">pass:</span> sarah123
-                </div>
-              </div>
+              <p className="text-xs text-slate-400 text-center">Use an account from the configured GLIDE backend.</p>
             </div>
           </div>
         )}
