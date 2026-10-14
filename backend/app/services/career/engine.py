@@ -43,6 +43,7 @@ LEVEL_SCORES = {
     "advanced": 0.90,
     "expert": 1.0,
 }
+UNKNOWN_PROFICIENCY_SCORE = 0.5
 
 
 @dataclass(frozen=True)
@@ -55,12 +56,22 @@ class SkillEvidence:
 
     @property
     def quality(self) -> float:
+        """Evidence strength used when choosing among duplicate evidence rows."""
+
         level = self.association.proficiency_level
         if level:
             return LEVEL_SCORES.get(normalized_key(level), 0.5)
         if self.association.confidence is not None:
             return 0.75 + (0.25 * max(0.0, min(1.0, self.association.confidence)))
         return 0.75
+
+    @property
+    def proficiency_score(self) -> float:
+        """Comparable mastery score; extraction confidence is not proficiency."""
+
+        if self.current_level is None:
+            return UNKNOWN_PROFICIENCY_SCORE
+        return LEVEL_SCORES.get(normalized_key(self.current_level), UNKNOWN_PROFICIENCY_SCORE)
 
 
 @dataclass(frozen=True)
@@ -232,7 +243,7 @@ def _skill_score(evidence: ProfileEvidence, career: Career) -> tuple[float, list
         if skill_evidence is None:
             missing.append(requirement.skill.name)
             continue
-        earned += weight * skill_evidence.quality
+        earned += weight * skill_evidence.proficiency_score
         matched.append(requirement.skill.name)
     return (earned / total_weight if total_weight else 0.0), matched, missing
 
@@ -321,7 +332,9 @@ def calculate_readiness(evidence: ProfileEvidence, career: Career) -> tuple[floa
     proficiency_values = []
     for item in requirements:
         current = evidence.skills.get(skill_key(item.skill.name))
-        proficiency_values.append(0.5 if current and current.current_level is None else (current.quality if current else 0.0))
+        proficiency_values.append(
+            UNKNOWN_PROFICIENCY_SCORE if current and current.current_level is None else (current.quality if current else 0.0)
+        )
     proficiency = sum(proficiency_values) / len(proficiency_values) if proficiency_values else 0.5
     education = _education_score(evidence, career)
     experience = _experience_score(evidence, career)

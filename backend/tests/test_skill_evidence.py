@@ -1,6 +1,12 @@
 from types import SimpleNamespace
 
-from app.services.career.engine import ProfileEvidence, SkillEvidence, calculate_skill_gaps
+from app.services.career.engine import (
+    LEVEL_SCORES,
+    UNKNOWN_PROFICIENCY_SCORE,
+    ProfileEvidence,
+    SkillEvidence,
+    calculate_skill_gaps,
+)
 from app.services.nlp.normalizer import skill_key
 
 
@@ -51,3 +57,14 @@ def test_skill_gap_distinguishes_evidence_from_no_evidence():
     assert "proficiency is not reported" in evidence_gap.rationale
     assert missing_gap.evidence_present is False
     assert "no profile evidence" in missing_gap.rationale
+
+
+def test_confidence_does_not_change_unknown_proficiency_score():
+    high_confidence = SkillEvidence(SimpleNamespace(proficiency_level=None, confidence=0.94))
+    no_confidence = SkillEvidence(SimpleNamespace(proficiency_level=None, confidence=None))
+    recorded = SkillEvidence(SimpleNamespace(proficiency_level="proficient", confidence=None))
+
+    assert high_confidence.quality > no_confidence.quality
+    assert high_confidence.proficiency_score == UNKNOWN_PROFICIENCY_SCORE
+    assert no_confidence.proficiency_score == UNKNOWN_PROFICIENCY_SCORE
+    assert recorded.proficiency_score == LEVEL_SCORES["proficient"]

@@ -20,6 +20,7 @@ from app.models.learning import LearningItem, Recommendation
 from app.models.market import Location, MarketSignal
 from app.models.organisation import OrganisationAccount, OrganisationProfile
 from app.models.resume import Resume, ResumeAnalysis
+from app.models.simulator import SimulatorScenario
 
 __all__ = [
     "Base",
@@ -46,4 +47,5 @@ __all__ = [
     "ResumeAnalysis",
     "Skill",
     "SkillGap",
+    "SimulatorScenario",
 ]

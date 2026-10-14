@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
+from app.models.simulator import SimulatorScenario
 
 
 class IndividualAccount(ModelBase):
@@ -36,6 +37,11 @@ class IndividualAccount(ModelBase):
         back_populates="account",
         uselist=False,
         cascade="all, delete-orphan",
+    )
+    simulator_scenarios: Mapped[list[SimulatorScenario]] = relationship(
+        back_populates="account",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
 

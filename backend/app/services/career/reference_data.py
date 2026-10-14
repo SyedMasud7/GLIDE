@@ -59,6 +59,7 @@ REFERENCE_SKILLS = (
     SkillSeed("Tableau", "Data & Analytics"),
     SkillSeed("Data Science", "Data & Analytics"),
     SkillSeed("Artificial Intelligence", "Technology"),
+    SkillSeed("Machine Learning", "Data & Analytics"),
     SkillSeed("Deep Learning", "Data & Analytics"),
     SkillSeed("Neural Networks", "Data & Analytics"),
     SkillSeed("NLP", "Data & Analytics"),

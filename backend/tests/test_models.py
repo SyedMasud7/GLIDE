@@ -134,4 +134,4 @@ def test_account_email_unique_constraint_is_enforced(db_session: Session) -> Non
 def test_database_is_at_expected_migration_revision(db_session: Session) -> None:
     revision = db_session.scalar(text("SELECT version_num FROM alembic_version"))
 
-    assert revision == "b2c7e9f1a4d8"
+    assert revision == "d4b8e2f31a70"

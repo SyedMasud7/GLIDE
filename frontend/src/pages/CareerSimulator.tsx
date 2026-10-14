@@ -1,69 +1,103 @@
 import { motion, AnimatePresence } from "framer-motion"
-import { Play, RotateCcw, TrendingUp, Save, X, Check } from "lucide-react"
+import { Play, RotateCcw, TrendingUp, Save, X, Check, Trash2 } from "lucide-react"
 import { useState, useEffect } from "react"
 import { CursorGlow } from "../components/effects/CursorGlow"
 import { DataParticles } from "../components/effects/DataParticles"
 import { useAuth } from "../lib/useAuth"
 
 
-import { loadSimulatorState, saveSimulatorState, type SimulatorState } from "../lib/data/simulator"
-import { marketService } from "../lib/api/services/marketService"
+import { simulatorService, type SimulatorOptions, type SimulatorScenario } from "../lib/api/services/simulatorService"
 import { formatPercent, formatScore } from "../lib/format"
 
 type SimulatorResult = {
   targetCareer: string
+  horizonMonths: number
+  hypotheticalSkills: string[]
+  hypotheticalSkillLevels: Record<string, string>
   baselineReadiness: number
   projectedReadiness: number
   readinessImprovement: number
   skillGapReduction: number
-  marketAlignment: { scenario: number; change: number }
-  careerFit: { scenario: number; change: number }
+  evidenceGapReduction: number
+  proficiencyGapReduction: number
+  addressedSkills: string[]
+  preservedSkills: string[]
+  remainingSkillGaps: Array<{ skill: string; currentLevel: string | null; evidencePresent: boolean; gap: number | null; priority: string; rationale: string }>
+  assumptions: string[]
+  impactExplanation: string[]
+  readinessSource: string
+  marketAlignment: { baseline: number; scenario: number; change: number; explanation: string }
+  careerFit: { baseline: number; scenario: number; change: number; explanation: string }
   compensation: { available: boolean; currency: string; symbol: string; message: string }
   methodology: string
   limitations: string[]
 }
 
+type SimulatorState = {
+  targetCareer: string
+  horizonMonths: number
+  hypotheticalSkills: string[]
+  hypotheticalSkillLevels: Record<string, string>
+}
+
 export function CareerSimulator() {
-  const { individualProfile, individualSession } = useAuth()
-  const accountId = individualSession?.accountId || individualProfile?.name || "demo"
-  const currentDomain = individualProfile?.careerDomain || "General"
-  const defaultTarget = individualProfile?.targetCareer || "Undecided"
+  const { individualProfile } = useAuth()
+  const defaultTarget = individualProfile?.targetCareer || ""
   
   const [isRunning, setIsRunning] = useState(false)
   const [simulationResult, setSimulationResult] = useState<null | SimulatorResult>(null)
   const [simulationError, setSimulationError] = useState<string | null>(null)
-  
-  const [simulatorState, setSimulatorState] = useState<SimulatorState>(() => 
-    loadSimulatorState(accountId, currentDomain, defaultTarget)
-  )
-  const [newSkill, setNewSkill] = useState("")
+  const [options, setOptions] = useState<SimulatorOptions | null>(null)
+  const [savedScenarios, setSavedScenarios] = useState<SimulatorScenario[]>([])
+  const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [selectedSkill, setSelectedSkill] = useState("")
+  const [selectedLevel, setSelectedLevel] = useState("working")
+  const [scenarioName, setScenarioName] = useState("")
   const [isSaved, setIsSaved] = useState(false)
-  
-  const domainCareers = defaultTarget && defaultTarget !== "Undecided"
-    ? [{ id: 'target', title: defaultTarget }]
-    : [];
-  const domainSkills = individualProfile?.skills || ["React", "TypeScript", "Node.js", "System Design", "Leadership"];
+
+  const [simulatorState, setSimulatorState] = useState<SimulatorState>({
+    targetCareer: defaultTarget,
+    horizonMonths: 6,
+    hypotheticalSkills: [],
+    hypotheticalSkillLevels: {},
+  })
 
   useEffect(() => {
-    if (accountId) {
-      saveSimulatorState(accountId, simulatorState)
-    }
-  }, [simulatorState, accountId])
+    let cancelled = false
+    Promise.all([simulatorService.getOptions(), simulatorService.listScenarios()])
+      .then(([loadedOptions, scenarios]) => {
+        if (cancelled) return
+        setOptions(loadedOptions)
+        setSavedScenarios(scenarios)
+        setSimulatorState((current) => ({
+          ...current,
+          targetCareer: loadedOptions.targetCareer || current.targetCareer,
+        }))
+        setOptionsError(null)
+      })
+      .catch((reason) => {
+        if (!cancelled) setOptionsError(reason instanceof Error ? reason.message : "Simulator options unavailable")
+      })
+    return () => { cancelled = true }
+  }, [])
 
   const handleAddSkill = () => {
-    if (newSkill.trim() && !simulatorState.hypotheticalSkills.includes(newSkill.trim())) {
+    const skill = selectedSkill.trim()
+    if (skill && !simulatorState.hypotheticalSkills.includes(skill)) {
       setSimulatorState(prev => ({
         ...prev,
-        hypotheticalSkills: [...prev.hypotheticalSkills, newSkill.trim()]
+        hypotheticalSkills: [...prev.hypotheticalSkills, skill],
+        hypotheticalSkillLevels: { ...prev.hypotheticalSkillLevels, [skill]: selectedLevel },
       }))
-      setNewSkill("")
+      setSelectedSkill("")
     }
   }
 
   const handleRemoveSkill = (skill: string) => {
     setSimulatorState(prev => ({
       ...prev,
-      hypotheticalSkills: prev.hypotheticalSkills.filter(s => s !== skill)
+      hypotheticalSkills: prev.hypotheticalSkills.filter(s => s !== skill),
+      hypotheticalSkillLevels: Object.fromEntries(Object.entries(prev.hypotheticalSkillLevels).filter(([name]) => name !== skill)),
     }))
   }
 
@@ -72,9 +106,10 @@ export function CareerSimulator() {
     setIsSaved(false)
     setSimulationError(null)
     try {
-      const result = await marketService.runSimulator({
+      const result = await simulatorService.run({
         targetCareer: simulatorState.targetCareer,
         hypotheticalSkills: simulatorState.hypotheticalSkills,
+        hypotheticalSkillLevels: simulatorState.hypotheticalSkillLevels,
         horizonMonths: simulatorState.horizonMonths,
         location: individualProfile?.location || undefined,
       })
@@ -85,6 +120,42 @@ export function CareerSimulator() {
       setIsRunning(false)
     }
   }
+
+  const saveScenario = async () => {
+    if (!scenarioName.trim() || !simulatorState.targetCareer) return
+    try {
+      const saved = await simulatorService.saveScenario({
+        name: scenarioName.trim(),
+        targetCareer: simulatorState.targetCareer,
+        hypotheticalSkills: simulatorState.hypotheticalSkills,
+        hypotheticalSkillLevels: simulatorState.hypotheticalSkillLevels,
+        horizonMonths: simulatorState.horizonMonths,
+      })
+      setSavedScenarios((current) => [saved, ...current.filter((item) => item.id !== saved.id)])
+      setIsSaved(true)
+    } catch (reason) {
+      setSimulationError(reason instanceof Error ? reason.message : "Unable to save scenario")
+    }
+  }
+
+  const loadScenario = (scenario: SimulatorScenario) => {
+    setSimulatorState({
+      targetCareer: scenario.targetCareer,
+      horizonMonths: scenario.horizonMonths,
+      hypotheticalSkills: scenario.hypotheticalSkills,
+      hypotheticalSkillLevels: scenario.hypotheticalSkillLevels,
+    })
+    setScenarioName(scenario.name)
+    setSimulationResult(null)
+    setIsSaved(false)
+  }
+
+  const deleteScenario = async (id: string) => {
+    await simulatorService.deleteScenario(id)
+    setSavedScenarios((current) => current.filter((item) => item.id !== id))
+  }
+
+  const selectableSkills = (options?.skills || []).filter((skill) => (!skill.evidencePresent || !skill.currentLevel) && !simulatorState.hypotheticalSkills.includes(skill.name))
 
   return (
     <div className="p-6 md:p-8 max-w-[1400px] mx-auto min-h-full relative z-0">
@@ -134,23 +205,39 @@ export function CareerSimulator() {
             
             <div className="space-y-6">
               <div className="space-y-3">
-                <label className="text-xs font-semibold text-foreground/80">Add Hypothetical Skill</label>
-                <div className="flex gap-2">
-                  <input 
-                    type="text" 
-                    value={newSkill}
-                    onChange={(e) => setNewSkill(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAddSkill()}
-                    placeholder={`e.g. ${domainSkills[4] || "Leadership"}`} 
-                    className="flex-1 bg-background border border-border rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-primary/50" 
-                  />
-                  <button 
-                    onClick={handleAddSkill}
-                    className="px-4 py-2 bg-muted text-foreground border border-border rounded-xl text-sm font-medium hover:bg-muted/80"
+                <label className="text-xs font-semibold text-foreground/80">Add From Skill Taxonomy</label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-stretch">
+                  <select
+                    value={selectedSkill}
+                    onChange={(e) => setSelectedSkill(e.target.value)}
+                    className="min-w-0 w-full bg-background border border-border rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-primary/50"
                   >
-                    +
+                    <option value="">Select a hypothetical skill</option>
+                    {selectableSkills.map((skill) => (
+                      <option key={skill.id} value={skill.name}>{skill.name} · {skill.category}{skill.evidencePresent ? " · evidence present" : ""}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAddSkill}
+                    disabled={!selectedSkill}
+                    aria-label="Add selected hypothetical skill"
+                    title="Add selected hypothetical skill"
+                    className="w-full min-w-16 whitespace-nowrap px-4 py-2 bg-muted text-foreground border border-border rounded-xl text-sm font-medium hover:bg-muted/80 disabled:opacity-50 sm:w-auto"
+                  >
+                    Add
                   </button>
                 </div>
+                {selectedSkill && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs text-muted-foreground">Hypothetical proficiency</label>
+                    <select value={selectedLevel} onChange={(e) => setSelectedLevel(e.target.value)} className="bg-background border border-border rounded-lg px-2 py-1 text-xs">
+                      {['working', 'intermediate', 'proficient', 'advanced', 'expert'].map((level) => <option key={level} value={level}>{level}</option>)}
+                    </select>
+                  </div>
+                )}
+                {options && <p className="text-xs text-muted-foreground">Skills with recorded proficiency are excluded; evidence without a level can be simulated at a chosen proficiency.</p>}
+                {optionsError && <p className="text-xs text-red-600">{optionsError}</p>}
                 <div className="flex flex-wrap gap-2 pt-2">
                   <AnimatePresence>
                     {simulatorState.hypotheticalSkills.map(skill => (
@@ -162,6 +249,7 @@ export function CareerSimulator() {
                         className="px-3 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full border border-primary/20 flex items-center gap-1"
                       >
                         {skill} 
+                        <span className="text-primary/70">({simulatorState.hypotheticalSkillLevels[skill] || "working"})</span>
                         <button onClick={() => handleRemoveSkill(skill)} className="hover:text-primary/70"><X className="w-3 h-3" /></button>
                       </motion.span>
                     ))}
@@ -174,29 +262,38 @@ export function CareerSimulator() {
               
               <div className="space-y-3">
                 <label className="text-xs font-semibold text-foreground/80">Target Role</label>
-                <select 
+                <select
                   value={simulatorState.targetCareer}
                   onChange={(e) => setSimulatorState(prev => ({ ...prev, targetCareer: e.target.value }))}
                   className="w-full bg-background border border-border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-primary/50 appearance-none"
                 >
-                  {domainCareers.map(c => <option key={c.id} value={c.title}>{c.title}</option>)}
+                  {options && <option value={options.targetCareer}>{options.targetCareer}</option>}
+                  {!options && defaultTarget && <option value={defaultTarget}>{defaultTarget}</option>}
                 </select>
               </div>
 
               <div className="space-y-3">
                 <label className="text-xs font-semibold text-foreground/80">Time Horizon</label>
-                <input 
-                  type="range" 
-                  className="w-full accent-primary" 
-                  min="1" max="12" 
+                <select
                   value={simulatorState.horizonMonths}
-                  onChange={(e) => setSimulatorState(prev => ({ ...prev, horizonMonths: parseInt(e.target.value) }))}
-                />
+                  onChange={(e) => setSimulatorState(prev => ({ ...prev, horizonMonths: parseInt(e.target.value, 10) }))}
+                  className="w-full bg-background border border-border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-primary/50"
+                >
+                  {[3, 6, 12].map((months) => <option key={months} value={months}>{months} months</option>)}
+                </select>
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>1 Month</span>
-                  <span>6 Months</span>
-                  <span>1 Year</span>
+                  <span>Short horizon</span>
+                  <span>Medium horizon</span>
+                  <span>Long horizon</span>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background/50 p-4 text-xs text-muted-foreground">
+                <div className="font-semibold text-foreground mb-2">Scenario assumptions</div>
+                <div>Baseline: {simulatorState.targetCareer || "your selected target career"}</div>
+                <div>Duration: {simulatorState.horizonMonths} months</div>
+                <div>Hypothetical changes: {simulatorState.hypotheticalSkills.length ? simulatorState.hypotheticalSkills.join(", ") : "none"}</div>
+                <div className="mt-2">These inputs affect only the simulation, never your profile.</div>
               </div>
             </div>
 
@@ -275,7 +372,7 @@ export function CareerSimulator() {
                       <TrendingUp className="w-3 h-3" /> Simulation / Estimate
                     </div>
                     <h3 className="text-3xl font-bold text-foreground mb-2">Scenario: <span className="text-primary">{simulationResult.targetCareer}</span></h3>
-                    <p className="text-muted-foreground">Baseline readiness {formatPercent(simulationResult.baselineReadiness)} → {formatPercent(simulationResult.projectedReadiness)} with the selected hypothetical skills.</p>
+                    <p className="text-muted-foreground">Baseline readiness {formatPercent(simulationResult.baselineReadiness)} → {formatPercent(simulationResult.projectedReadiness)} over {simulationResult.horizonMonths} months.</p>
                   </div>
                   <div className="w-24 h-24 rounded-full bg-primary/10 border-4 border-primary flex items-center justify-center shrink-0">
                     <span className="text-2xl font-bold font-mono text-primary">{formatPercent(simulationResult.projectedReadiness)}</span>
@@ -285,30 +382,66 @@ export function CareerSimulator() {
                 <div className="grid grid-cols-2 gap-4 mb-8">
                   <div className="p-5 bg-card border border-border rounded-2xl">
                     <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Readiness Change</div>
-                    <div className="text-3xl font-black text-emerald-500">+{formatPercent(simulationResult.readinessImprovement)}</div>
+                    <div className={`text-3xl font-black ${simulationResult.readinessImprovement >= 0 ? "text-emerald-500" : "text-red-500"}`}>{simulationResult.readinessImprovement >= 0 ? "+" : ""}{formatPercent(simulationResult.readinessImprovement)}</div>
                   </div>
                   <div className="p-5 bg-card border border-border rounded-2xl">
-                    <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Gap Reduction</div>
-                    <div className="text-3xl font-black text-foreground">{simulationResult.skillGapReduction}</div>
+                    <div className="text-xs font-bold tracking-widest text-muted-foreground uppercase mb-2">Evidence-gap reduction</div>
+                    <div className="text-3xl font-black text-foreground">{simulationResult.evidenceGapReduction}</div>
                   </div>
                 </div>
 
                 <div className="space-y-3 mb-8 text-sm text-muted-foreground">
                   <p>Career fit: <span className="text-foreground font-semibold">{formatPercent(simulationResult.careerFit.scenario)}</span> ({simulationResult.careerFit.change >= 0 ? "+" : ""}{formatScore(simulationResult.careerFit.change)} points)</p>
                   <p>Market alignment proxy: <span className="text-foreground font-semibold">{formatPercent(simulationResult.marketAlignment.scenario)}</span> ({simulationResult.marketAlignment.change >= 0 ? "+" : ""}{formatScore(simulationResult.marketAlignment.change)} points)</p>
+                  <p>{simulationResult.careerFit.explanation}</p>
+                  <p>{simulationResult.marketAlignment.explanation}</p>
+                  <p>Skills addressed: <span className="text-foreground font-semibold">{simulationResult.addressedSkills.length ? simulationResult.addressedSkills.map((skill) => `${skill} (${simulationResult.hypotheticalSkillLevels[skill] || "working"})`).join(", ") : "None"}</span></p>
+                  <p>Proficiency-gap reduction: <span className="text-foreground font-semibold">{formatScore(simulationResult.proficiencyGapReduction)}</span></p>
+                  {simulationResult.preservedSkills.length > 0 && <p>Existing evidence preserved: <span className="text-foreground font-semibold">{simulationResult.preservedSkills.join(", ")}</span></p>}
+                  {simulationResult.impactExplanation.length > 0 && (
+                    <div>
+                      <div className="text-foreground font-semibold mb-1">Scenario impact</div>
+                      <ul className="list-disc pl-5 space-y-1">
+                        {simulationResult.impactExplanation.map((explanation) => <li key={explanation}>{explanation}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  <div>
+                    <div className="text-foreground font-semibold mb-1">Remaining skill gaps</div>
+                    {simulationResult.remainingSkillGaps.length ? (
+                      <ul className="list-disc pl-5 space-y-1">
+                        {simulationResult.remainingSkillGaps.slice(0, 5).map((gap) => <li key={gap.skill}>{gap.skill} · {gap.rationale}</li>)}
+                      </ul>
+                    ) : <p>No remaining configured gaps.</p>}
+                  </div>
+                  <div>
+                    <div className="text-foreground font-semibold mb-1">Assumptions</div>
+                    <ul className="list-disc pl-5 space-y-1">
+                      {simulationResult.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}
+                    </ul>
+                  </div>
                   <p>{simulationResult.compensation.message} {simulationResult.compensation.currency === "INR" ? "Currency context: INR (₹)." : ""}</p>
                   <p className="text-xs">{simulationResult.methodology}</p>
                 </div>
 
                 <div className="mt-auto flex gap-4">
+                  <div className="flex-1 flex gap-2">
+                    <input
+                      value={scenarioName}
+                      onChange={(e) => { setScenarioName(e.target.value); setIsSaved(false) }}
+                      placeholder="Name this scenario"
+                      className="min-w-0 flex-1 px-3 py-3 bg-background border border-border rounded-xl text-sm"
+                    />
+                    <button
+                      onClick={saveScenario}
+                      disabled={!scenarioName.trim()}
+                      className="px-4 py-3 bg-foreground text-background rounded-xl font-bold hover:bg-foreground/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {isSaved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />} {isSaved ? "Saved" : "Save"}
+                    </button>
+                  </div>
                   <button 
-                    onClick={() => setIsSaved(true)}
-                    className="flex-1 py-3 bg-foreground text-background rounded-xl font-bold hover:bg-foreground/90 transition-colors flex items-center justify-center gap-2"
-                  >
-                    {isSaved ? <><Check className="w-4 h-4" /> Goal Saved</> : <><Save className="w-4 h-4" /> Save as Goal</>}
-                  </button>
-                  <button 
-                    onClick={() => { setSimulationResult(null); setIsSaved(false); }}
+                    onClick={() => { setSimulationResult(null); setIsSaved(false); setScenarioName(""); setSimulatorState((current) => ({ ...current, hypotheticalSkills: [], hypotheticalSkillLevels: {}, horizonMonths: 6 })) }}
                     className="px-6 py-3 bg-muted text-foreground rounded-xl font-bold hover:bg-muted/80 transition-colors flex items-center justify-center gap-2"
                   >
                     <RotateCcw className="w-4 h-4" /> Reset
@@ -324,6 +457,33 @@ export function CareerSimulator() {
           </div>
         </motion.div>
       </div>
+
+      <section className="mt-8 level-3 rounded-2xl p-6 border border-border">
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 className="text-sm font-bold tracking-widest text-muted-foreground uppercase">Saved Scenarios</h2>
+            <p className="text-xs text-muted-foreground mt-1">Account-scoped inputs you explicitly saved. They do not modify your profile.</p>
+          </div>
+        </div>
+        {savedScenarios.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No saved scenarios yet.</p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {savedScenarios.map((scenario) => (
+              <div key={scenario.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/50 p-4">
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{scenario.name}</div>
+                  <div className="text-xs text-muted-foreground">{scenario.targetCareer} · {scenario.horizonMonths} months · {scenario.hypotheticalSkills.join(", ") || "no hypothetical skills"}</div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button onClick={() => loadScenario(scenario)} className="px-3 py-1.5 rounded-lg bg-muted text-xs font-semibold">Load</button>
+                  <button onClick={() => void deleteScenario(scenario.id)} aria-label={`Delete ${scenario.name}`} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }
