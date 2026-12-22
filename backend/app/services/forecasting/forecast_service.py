@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Iterable
+from collections.abc import Iterable
 
 from app.models.market import MarketSignal
 from app.services.forecasting.models import ForecastResult, ForecastPoint
@@ -51,7 +50,11 @@ def _base_result(
         source_confidence=signal.confidence if signal else None,
         source_updated_at=signal.updated_at if signal else None,
         source_freshness=signal.freshness if signal else None,
-        provider_status=("verified_live" if signal and signal.source_type == "verified" and not signal.is_simulation else "reference_fallback"),
+        provider_status=(
+            "verified_live"
+            if signal and signal.source_type == "verified" and not signal.is_simulation
+            else "reference_fallback"
+        ),
         is_simulation=signal.is_simulation if signal else True,
         is_reference_data=(signal.source_type == "reference" if signal else True),
         explanation=reason,
@@ -113,7 +116,11 @@ def _forecast_one(
         source_confidence=latest.confidence,
         source_updated_at=latest.updated_at,
         source_freshness=latest.freshness,
-        provider_status=("verified_live" if latest.source_type == "verified" and not latest.is_simulation else "reference_fallback"),
+        provider_status=(
+            "verified_live"
+            if latest.source_type == "verified" and not latest.is_simulation
+            else "reference_fallback"
+        ),
         is_simulation=latest.is_simulation,
         is_reference_data=latest.source_type == "reference" or latest.is_simulation,
         explanation=(
@@ -124,7 +131,9 @@ def _forecast_one(
     )
 
 
-def _group_by_target(signals: Iterable[MarketSignal], target_type: str) -> list[tuple[str, object, list[MarketSignal]]]:
+def _group_by_target(
+    signals: Iterable[MarketSignal], target_type: str
+) -> list[tuple[str, object, list[MarketSignal]]]:
     grouped: dict[object, list[MarketSignal]] = {}
     labels: dict[object, str] = {}
     for signal in signals:

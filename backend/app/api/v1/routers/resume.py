@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -10,7 +10,15 @@ from app.api.dependencies import get_current_individual
 from app.db.dependencies import get_db
 from app.models.individual import IndividualAccount
 from app.models.resume import Resume
+from app.schemas.ats_resume import AtsDraftResponse, AtsResume, ExportFormat
 from app.schemas.resume import ResumeAnalysisDetailResponse, ResumeAnalysisResponse, ResumeUploadResponse
+from app.services.resume.ats_renderer import (
+    MEDIA_TYPES,
+    AtsExportError,
+    export_file_name,
+    render_ats_resume,
+)
+from app.services.resume.ats_service import create_ats_draft
 from app.services.resume.parser import ResumeExtractionError
 from app.services.resume.service import list_resumes_for_profile, upload_resume
 from app.services.resume.storage import ResumeUploadError
@@ -64,13 +72,57 @@ def upload_resume_file(
 
 
 @router.get("/", response_model=list[ResumeUploadResponse])
-def list_uploaded_resumes(account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> list[ResumeUploadResponse]:
+def list_uploaded_resumes(
+    account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)
+) -> list[ResumeUploadResponse]:
     profile = _get_profile(db, account)
     return [_resume_response(item) for item in list_resumes_for_profile(db, profile.id)]
 
 
+@router.get("/{resume_id}/ats-draft", response_model=AtsDraftResponse)
+def get_ats_draft(
+    resume_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> AtsDraftResponse:
+    """Arrange an owned resume into standard ATS sections; stores nothing."""
+
+    try:
+        return create_ats_draft(db, _get_profile(db, account), resume_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Resume not found") from exc
+    except ResumeExtractionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/ats-export", response_class=Response)
+def export_ats_resume(
+    resume: AtsResume,
+    export_format: ExportFormat = Query(alias="format"),
+    account: IndividualAccount = Depends(get_current_individual),
+) -> Response:
+    """Return the reviewed resume as a file, straight to its author."""
+
+    try:
+        content = render_ats_resume(resume, export_format)
+    except AtsExportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(
+        content,
+        media_type=MEDIA_TYPES[export_format],
+        headers={
+            "Content-Disposition": f'attachment; filename="{export_file_name(resume, export_format)}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.get("/{resume_id}", response_model=ResumeUploadResponse)
-def get_uploaded_resume(resume_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> ResumeUploadResponse:
+def get_uploaded_resume(
+    resume_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> ResumeUploadResponse:
     profile = _get_profile(db, account)
     resume = db.scalar(
         select(Resume)

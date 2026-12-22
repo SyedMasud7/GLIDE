@@ -12,6 +12,8 @@ from app.services.nlp.normalizer import clean_resume_text, mostly_latin
 from app.services.nlp.skill_extractor import ExtractedSkill, extract_skills
 
 PIPELINE_VERSION = "nlp-skill-extraction-v1"
+# Description given to profile records that were read from a resume, not typed by a person.
+EXTRACTED_RECORD_NOTE = "source=resume:nlp"
 
 
 @dataclass(frozen=True)
@@ -23,7 +25,16 @@ class ExtractionResult:
 
 
 def _sections_from_text(text: str) -> dict[str, str]:
-    headings = {"education", "experience", "work experience", "skills", "certifications", "projects", "summary", "profile"}
+    headings = {
+        "education",
+        "experience",
+        "work experience",
+        "skills",
+        "certifications",
+        "projects",
+        "summary",
+        "profile",
+    }
     sections: dict[str, list[str]] = {"general": []}
     current = "general"
     for line in text.splitlines():
@@ -39,9 +50,20 @@ def _sections_from_text(text: str) -> dict[str, str]:
 def analyze_resume_text(text: str, sections: dict[str, str] | None = None) -> ExtractionResult:
     cleaned = clean_resume_text(text)
     if not cleaned:
-        return ExtractionResult([], [], [], {"characterCount": 0, "supportedLanguage": False, "truncated": False})
+        return ExtractionResult(
+            [], [], [], {"characterCount": 0, "supportedLanguage": False, "truncated": False}
+        )
     if not mostly_latin(cleaned):
-        return ExtractionResult([], [], [], {"characterCount": len(cleaned), "supportedLanguage": False, "truncated": len(text) > len(cleaned)})
+        return ExtractionResult(
+            [],
+            [],
+            [],
+            {
+                "characterCount": len(cleaned),
+                "supportedLanguage": False,
+                "truncated": len(text) > len(cleaned),
+            },
+        )
     # A blank English pipeline supplies tokenization/PhraseMatcher without requiring a model download.
     nlp = spacy.blank("en")
     doc = nlp(cleaned)

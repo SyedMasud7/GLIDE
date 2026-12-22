@@ -7,6 +7,7 @@ from app import __version__
 from app.api.health import health_check
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.security_headers import add_security_headers
 
 settings = get_settings()
 
@@ -23,6 +24,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Added last, so it also covers the replies of the CORS middleware.
+app.middleware("http")(add_security_headers)
 
 # Keep /health available for infrastructure probes and expose the same check
 # under the versioned API namespace for API clients.

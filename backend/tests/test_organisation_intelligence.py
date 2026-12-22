@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.db.session import SessionLocal
 from app.models.market import Location
-from app.models.organisation import OrganisationAccount, OrganisationProfile
+from app.models.organisation import OrganisationAccount
 from test_auth import auth_fixture  # noqa: F401
 
 
@@ -18,10 +18,14 @@ def _headers(body: dict) -> dict[str, str]:
 def _configure_organisations(auth_fixture) -> None:
     with SessionLocal() as db:
         organisation_a = db.scalar(
-            select(OrganisationAccount).where(OrganisationAccount.id == UUID(auth_fixture["organisation_a"]["organisation"]["id"]))
+            select(OrganisationAccount).where(
+                OrganisationAccount.id == UUID(auth_fixture["organisation_a"]["organisation"]["id"])
+            )
         )
         organisation_b = db.scalar(
-            select(OrganisationAccount).where(OrganisationAccount.id == UUID(auth_fixture["organisation_b"]["organisation"]["id"]))
+            select(OrganisationAccount).where(
+                OrganisationAccount.id == UUID(auth_fixture["organisation_b"]["organisation"]["id"])
+            )
         )
         mumbai = db.scalar(select(Location).where(Location.name == "Mumbai", Location.country_code == "IN"))
         pune = db.scalar(select(Location).where(Location.name == "Pune", Location.country_code == "IN"))
@@ -52,7 +56,9 @@ def test_organisation_intelligence_endpoints_are_typed_and_labelled(auth_fixture
         "/api/v1/organisation/talent-gap-radar",
     )
     responses = [client.get(route, headers=headers) for route in routes]
-    assert all(response.status_code == 200 for response in responses), [response.text for response in responses]
+    assert all(response.status_code == 200 for response in responses), [
+        response.text for response in responses
+    ]
     command_center = responses[0].json()
     assert command_center["context"]["organisationType"] == "business"
     assert command_center["context"]["industry"] == "Finance & Accounting"
@@ -68,8 +74,27 @@ def test_organisation_intelligence_endpoints_are_typed_and_labelled(auth_fixture
     assert responses[2].json()["skills"]
     assert responses[3].json()["readinessTrend"]
     assert responses[4].json()["signals"]
+    for signal in responses[4].json()["signals"]:
+        periods = [point["period"] for point in signal["history"]]
+        assert periods == sorted(set(periods))
+        assert all(0 <= point["demandIndex"] <= 100 for point in signal["history"])
+    assert any(signal["history"] for signal in responses[4].json()["signals"])
+    talent_severity = {item["skill"]: item["severity"] for item in responses[1].json()["skills"]}
+    assert all(
+        talent_severity.get(gap["capability"], gap["severity"]) == gap["severity"]
+        for gap in responses[5].json()["gaps"]
+    )
     assert responses[5].json()["gaps"]
-    assert {gap["severity"] for gap in responses[5].json()["gaps"]} <= {"Critical", "High", "Moderate", "Healthy"}
+    assert responses[3].json()["coveragePercent"] == responses[5].json()["coveragePercent"]
+    assert responses[3].json()["indicators"]["criticalGapCount"] == sum(
+        gap["severity"] == "Critical" for gap in responses[5].json()["gaps"]
+    )
+    assert {gap["severity"] for gap in responses[5].json()["gaps"]} <= {
+        "Critical",
+        "High",
+        "Moderate",
+        "Healthy",
+    }
 
 
 def test_organisation_context_varies_by_industry_location_and_account(auth_fixture) -> None:
@@ -112,3 +137,62 @@ def test_organisation_intelligence_rejects_individuals_and_exposes_no_private_da
     assert "password_hash" not in body
     assert "resume" not in body
     assert "individualprofile" not in body
+
+
+def test_city_without_reference_signals_uses_the_labelled_baseline(auth_fixture) -> None:
+    client, headers = auth_fixture["client"], _headers(auth_fixture["organisation_a"])
+    saved = client.patch(
+        "/api/v1/organisation/profile", headers=headers, json={"industry": "Technology", "location": "mysuru"}
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["location"] == "Mysuru"
+    body = client.get("/api/v1/organisation/role-demand", headers=headers).json()
+    assert body["context"]["location"]["name"] == "Mysuru"
+    assert body["roles"]
+    assert "No location-specific controlled signal" in str(body)
+    assert (
+        client.patch("/api/v1/organisation/profile", headers=headers, json={"location": " "}).status_code
+        == 422
+    )
+
+
+def test_organisation_profile_changes_stay_within_the_account(auth_fixture) -> None:
+    client = auth_fixture["client"]
+    first, second = (_headers(auth_fixture[name]) for name in ("organisation_a", "organisation_b"))
+    before = client.get("/api/v1/organisation/profile", headers=second).json()
+    client.patch(
+        "/api/v1/organisation/profile",
+        headers=first,
+        json={"industry": "Healthcare", "size": "1-10", "settings": {"goals": ["Private goal"]}},
+    )
+    assert client.get("/api/v1/organisation/profile", headers=second).json() == before
+    duplicate = client.patch(
+        "/api/v1/organisation/profile", headers=first, json={"companyName": before["companyName"]}
+    )
+    assert duplicate.status_code == 409
+
+
+def test_shared_metrics_agree_across_organisation_modules(auth_fixture) -> None:
+    _configure_organisations(auth_fixture)
+    client, headers = auth_fixture["client"], _headers(auth_fixture["organisation_a"])
+
+    def fetch(module: str) -> dict:
+        response = client.get(f"/api/v1/organisation/{module}", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    radar = {item["capability"]: item for item in fetch("talent-gap-radar")["gaps"]}
+    for item in fetch("command-center")["criticalSkillGaps"]:
+        if item["capability"] in radar:
+            assert item["gap"] == radar[item["capability"]]["gap"]
+            assert item["severity"] == radar[item["capability"]]["severity"]
+    coverage = {fetch(module)["coveragePercent"] for module in ("command-center", "talent-intelligence")}
+    assert len(coverage) == 1
+
+
+def test_city_names_are_matched_literally(auth_fixture) -> None:
+    client, headers = auth_fixture["client"], _headers(auth_fixture["organisation_a"])
+    for city in ("%", "Mum_ai"):
+        saved = client.patch("/api/v1/organisation/profile", headers=headers, json={"location": city})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["location"].casefold() == city.casefold()

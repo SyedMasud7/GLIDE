@@ -5,12 +5,17 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
+
+if TYPE_CHECKING:
+    from app.models.career import Career
+    from app.models.individual import IndividualProfile
 
 
 class CareerReadinessSnapshot(ModelBase):
@@ -33,6 +38,8 @@ class CareerReadinessSnapshot(ModelBase):
         index=True,
     )
     overall_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # Average level, out of 100, in the skills the career uses.
+    skill_level: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     skill_gaps: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     model_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
     captured_at: Mapped[datetime] = mapped_column(

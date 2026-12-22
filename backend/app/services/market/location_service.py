@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.market import Location
@@ -50,6 +50,22 @@ def normalize_location_name(value: str) -> str:
     return cleaned.title()
 
 
+def find_or_create_location(db: Session, name: str) -> Location:
+    """Return the location for a city, adding it when it is not known yet.
+
+    Any city is accepted. Cities outside the reference catalog have no market
+    signals of their own, and responses say so.
+    """
+
+    resolved = resolve_market_location(db, requested=name, profile_location=None)
+    location = db.get(Location, resolved.location_id) if resolved.location_id else None
+    if location is None:
+        location = Location(name=normalize_location_name(name))
+        db.add(location)
+        db.flush()
+    return location
+
+
 def resolve_market_location(
     db: Session,
     *,
@@ -67,13 +83,13 @@ def resolve_market_location(
         database_location = db.scalar(
             select(Location).where(
                 Location.country_code == reference.country_code,
-                Location.name.ilike(reference.name),
+                func.lower(Location.name) == reference.name.lower(),
             )
         )
     if database_location is None:
         database_location = db.scalar(
             select(Location).where(
-                Location.name.ilike(canonical_name),
+                func.lower(Location.name) == canonical_name.lower(),
             )
         )
     if database_location is not None:

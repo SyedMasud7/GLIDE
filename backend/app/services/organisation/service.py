@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from dataclasses import dataclass, replace
+from datetime import date, datetime, UTC
 from hashlib import sha256
 from statistics import mean
-from typing import Iterable
+from collections.abc import Iterable
 from uuid import UUID
 
 from sqlalchemy import select
@@ -85,6 +85,7 @@ class ReferenceFutureSkill:
     source_type: str
     updated_at: datetime
     is_simulation: bool
+    history: tuple[tuple[date, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,9 @@ def build_organisation_context(
     if profile is None:
         return None
     location = resolve_market_location(db, requested=requested_location, profile_location=profile.location)
+    if not location.reference_supported:
+        # A city without reference signals uses the overall reference baseline.
+        location = replace(location, location_id=None)
     scenario_key = ":".join(
         (
             str(account.id),
@@ -163,11 +167,13 @@ def build_organisation_context(
     )
 
 
-def metadata(context: OrganisationContext, *, data_quality: str = "reference_simulation") -> OrganisationMetadata:
+def metadata(
+    context: OrganisationContext, *, data_quality: str = "reference_simulation"
+) -> OrganisationMetadata:
     return OrganisationMetadata(
         source="GLIDE anonymized organisation reference scenario",
         source_type="reference",
-        generated_at=datetime.now(timezone.utc),
+        generated_at=datetime.now(UTC),
         is_simulation=True,
         is_reference_data=True,
         data_quality=data_quality,
@@ -212,7 +218,9 @@ def _role_signals(db: Session, context: OrganisationContext) -> list[MarketSigna
     return _latest_by_key(db.scalars(query).all(), lambda signal: (signal.career_id, signal.location_id))
 
 
-def load_reference_roles(db: Session, context: OrganisationContext, *, limit: int = 10) -> list[ReferenceRole]:
+def load_reference_roles(
+    db: Session, context: OrganisationContext, *, limit: int = 10
+) -> list[ReferenceRole]:
     signals = _role_signals(db, context)
     grouped: dict[UUID, list[MarketSignal]] = {}
     for signal in signals:
@@ -225,7 +233,11 @@ def load_reference_roles(db: Session, context: OrganisationContext, *, limit: in
         if career is None or career.domain is None:
             continue
         value = _clamp(mean(float(item.numeric_value) for item in career_signals) * context.scenario_modifier)
-        skills = tuple(requirement.skill.name for requirement in career.skill_requirements if requirement.skill is not None)
+        skills = tuple(
+            requirement.skill.name
+            for requirement in career.skill_requirements
+            if requirement.skill is not None
+        )
         roles.append(
             ReferenceRole(
                 career_id=career_id,
@@ -272,7 +284,9 @@ def _skill_signals(db: Session, context: OrganisationContext) -> list[MarketSign
     return signals
 
 
-def load_reference_skills(db: Session, context: OrganisationContext, *, limit: int = 15) -> list[ReferenceSkill]:
+def load_reference_skills(
+    db: Session, context: OrganisationContext, *, limit: int = 15
+) -> list[ReferenceSkill]:
     signals = _skill_signals(db, context)
     grouped: dict[UUID, list[MarketSignal]] = {}
     for signal in signals:
@@ -285,14 +299,22 @@ def load_reference_skills(db: Session, context: OrganisationContext, *, limit: i
         if skill is None:
             continue
         related_roles = tuple(
-            sorted({requirement.career.name for requirement in skill.career_requirements if requirement.career is not None})
+            sorted(
+                {
+                    requirement.career.name
+                    for requirement in skill.career_requirements
+                    if requirement.career is not None
+                }
+            )
         )
         skills.append(
             ReferenceSkill(
                 skill_id=skill_id,
                 skill=skill.name,
                 category=skill.category,
-                demand_index=_clamp(mean(float(item.numeric_value) for item in skill_signals) * context.scenario_modifier),
+                demand_index=_clamp(
+                    mean(float(item.numeric_value) for item in skill_signals) * context.scenario_modifier
+                ),
                 trend=signal.trend_direction or "flat",
                 related_roles=related_roles,
                 source=signal.source or "GLIDE market reference catalog",
@@ -304,6 +326,32 @@ def load_reference_skills(db: Session, context: OrganisationContext, *, limit: i
     return sorted(skills, key=lambda item: (-item.demand_index, item.skill))[:limit]
 
 
+def _skill_demand_history(
+    db: Session,
+    context: OrganisationContext,
+    skill_ids: Iterable[UUID],
+) -> dict[UUID, tuple[tuple[date, float], ...]]:
+    """Monthly reference demand per skill, averaged across the matching locations."""
+
+    query = select(MarketSignal.skill_id, MarketSignal.period_start, MarketSignal.numeric_value).where(
+        MarketSignal.signal_type == "skill_demand",
+        MarketSignal.skill_id.in_(list(skill_ids)),
+    )
+    if context.location.location_id is not None:
+        query = query.where(MarketSignal.location_id == context.location.location_id)
+    grouped: dict[UUID, dict[date, list[float]]] = {}
+    for skill_id, period, value in db.execute(query):
+        if period is not None and value is not None:
+            grouped.setdefault(skill_id, {}).setdefault(period, []).append(float(value))
+    return {
+        skill_id: tuple(
+            (period, _clamp(mean(values) * context.scenario_modifier))
+            for period, values in sorted(periods.items())
+        )
+        for skill_id, periods in grouped.items()
+    }
+
+
 def load_reference_future_skills(
     db: Session,
     context: OrganisationContext,
@@ -312,7 +360,9 @@ def load_reference_future_skills(
 ) -> list[ReferenceFutureSkill]:
     query = (
         select(MarketSignal)
-        .options(selectinload(MarketSignal.skill), selectinload(MarketSignal.career).selectinload(Career.domain))
+        .options(
+            selectinload(MarketSignal.skill), selectinload(MarketSignal.career).selectinload(Career.domain)
+        )
         .where(MarketSignal.signal_type == "future_skill")
     )
     if context.location.location_id is not None:
@@ -320,8 +370,13 @@ def load_reference_future_skills(
     signals = _latest_by_key(db.scalars(query).all(), lambda signal: (signal.skill_id, signal.location_id))
     if context.industry_domain_slug is not None:
         signals = [
-            signal for signal in signals if (signal.provenance or {}).get("domain_slug") == context.industry_domain_slug
+            signal
+            for signal in signals
+            if (signal.provenance or {}).get("domain_slug") == context.industry_domain_slug
         ]
+    history = _skill_demand_history(
+        db, context, {signal.skill_id for signal in signals if signal.skill_id is not None}
+    )
     results: list[ReferenceFutureSkill] = []
     for signal in signals:
         if signal.skill is None:
@@ -341,26 +396,34 @@ def load_reference_future_skills(
                 source_type=signal.source_type,
                 updated_at=signal.updated_at,
                 is_simulation=signal.is_simulation,
+                history=history.get(signal.skill.id, ()),
             )
         )
     return sorted(results, key=lambda item: (-float(item.confidence or 0), item.skill))[:limit]
 
 
-def make_talent_gaps(skills: list[ReferenceSkill], context: OrganisationContext, *, limit: int = 10) -> list[TalentGap]:
+def gap_severity(gap: float) -> tuple[str, str]:
+    """Severity and suggested kind of action for a gap in points out of 100."""
+
+    if gap >= 32:
+        return "Critical", "prioritize hiring and targeted upskilling"
+    if gap >= 20:
+        return "High", "build a focused development or hiring plan"
+    if gap >= 10:
+        return "Moderate", "monitor and develop through planned learning"
+    return "Healthy", "maintain capability and monitor demand"
+
+
+def make_talent_gaps(
+    skills: list[ReferenceSkill], context: OrganisationContext, *, limit: int = 10
+) -> list[TalentGap]:
     gaps: list[TalentGap] = []
     for skill in skills:
         digest = sha256(f"{context.scenario_key}:{skill.skill}".encode()).digest()
         current = round(42 + (digest[0] / 255) * 26, 2)
         required = round(min(92.0, 66 + skill.demand_index * 0.22), 2)
         gap = round(max(0.0, required - current), 2)
-        if gap >= 32:
-            severity, action = "Critical", "prioritize hiring and targeted upskilling"
-        elif gap >= 20:
-            severity, action = "High", "build a focused development or hiring plan"
-        elif gap >= 10:
-            severity, action = "Moderate", "monitor and develop through planned learning"
-        else:
-            severity, action = "Healthy", "maintain capability and monitor demand"
+        severity, action = gap_severity(gap)
         gaps.append(
             TalentGap(
                 capability=skill.skill,

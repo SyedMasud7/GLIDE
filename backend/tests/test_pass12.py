@@ -87,6 +87,7 @@ def test_simulator_is_backend_deterministic_and_does_not_persist_scenario_skills
     assert first_body["careerFit"]["change"] == round(
         first_body["careerFit"]["scenario"] - first_body["careerFit"]["baseline"], 2
     )
+    assert first_body["marketAlignment"]["scenario"] > first_body["marketAlignment"]["baseline"]
 
     with SessionLocal() as db:
         profile = db.scalar(select(IndividualProfile).where(IndividualProfile.account_id == account_id))
@@ -110,9 +111,7 @@ def test_simulator_preferred_skill_is_explained_without_readiness_gap_impact(aut
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["targetCareer"] == "AI/ML Engineer"
-    assert body["readinessImprovement"] == round(
-        body["projectedReadiness"] - body["baselineReadiness"], 2
-    )
+    assert body["readinessImprovement"] == round(body["projectedReadiness"] - body["baselineReadiness"], 2)
     assert body["skillGapReduction"] == 0
     assert body["careerFit"]["change"] == round(
         body["careerFit"]["scenario"] - body["careerFit"]["baseline"], 2
@@ -174,9 +173,7 @@ def test_simulator_applies_level_to_evidence_without_recorded_proficiency(auth_f
     assert any("Readiness is unchanged" in message for message in body["impactExplanation"])
     assert any("Required-gap reduction is unchanged" in message for message in body["impactExplanation"])
     assert any("No numeric proficiency-gap reduction" in message for message in body["impactExplanation"])
-    assert body["readinessImprovement"] == round(
-        body["projectedReadiness"] - body["baselineReadiness"], 2
-    )
+    assert body["readinessImprovement"] == round(body["projectedReadiness"] - body["baselineReadiness"], 2)
     assert body["careerFit"]["change"] == round(
         body["careerFit"]["scenario"] - body["careerFit"]["baseline"], 2
     )
@@ -197,7 +194,9 @@ def test_simulator_applies_level_to_evidence_without_recorded_proficiency(auth_f
     expected_reduction = round(target_score - UNKNOWN_PROFICIENCY_SCORE, 2)
     assert proficient_body["evidenceGapReduction"] == 0
     assert proficient_body["proficiencyGapReduction"] == expected_reduction
-    assert not any(item["skill"] == "Artificial Intelligence" for item in proficient_body["remainingSkillGaps"])
+    assert not any(
+        item["skill"] == "Artificial Intelligence" for item in proficient_body["remainingSkillGaps"]
+    )
     assert proficient_body["readinessImprovement"] == round(
         proficient_body["projectedReadiness"] - proficient_body["baselineReadiness"], 2
     )
@@ -224,15 +223,21 @@ def test_certification_records_are_official_source_linked_and_explicitly_unverif
 
 def test_simulator_requires_individual_authentication(auth_fixture) -> None:
     client: TestClient = auth_fixture["client"]
-    assert client.post(
-        "/api/v1/simulator/run",
-        json={"targetCareer": "AI/ML Engineer", "hypotheticalSkills": [], "horizonMonths": 6},
-    ).status_code == 401
-    assert client.post(
-        "/api/v1/simulator/run",
-        json={"targetCareer": "AI/ML Engineer", "hypotheticalSkills": [], "horizonMonths": 6},
-        headers=_headers(auth_fixture["organisation_a"]),
-    ).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/simulator/run",
+            json={"targetCareer": "AI/ML Engineer", "hypotheticalSkills": [], "horizonMonths": 6},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/v1/simulator/run",
+            json={"targetCareer": "AI/ML Engineer", "hypotheticalSkills": [], "horizonMonths": 6},
+            headers=_headers(auth_fixture["organisation_a"]),
+        ).status_code
+        == 403
+    )
 
 
 def test_simulator_options_and_saved_scenarios_are_taxonomy_backed_and_account_scoped(auth_fixture) -> None:

@@ -2,11 +2,12 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_individual, get_current_organisation
+from app.core.rate_limit import check_login, failed_logins, limit_registrations, login_key
 from app.core.security import create_access_token
 from app.db.dependencies import get_db
 from app.models.individual import IndividualAccount, IndividualProfile
@@ -80,6 +81,7 @@ def _invalid_credentials_response() -> HTTPException:
     "/individual/register",
     response_model=IndividualAuthResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_registrations)],
 )
 def register_individual_account(
     request: IndividualRegistrationRequest,
@@ -88,7 +90,7 @@ def register_individual_account(
     try:
         account = register_individual(db, request)
     except AccountAlreadyExistsError:
-        raise _account_exists_response()
+        raise _account_exists_response() from None
 
     token, expires_in = create_access_token(
         subject=account.id,
@@ -105,12 +107,17 @@ def register_individual_account(
 @router.post("/individual/login", response_model=IndividualAuthResponse)
 def login_individual(
     request: IndividualLoginRequest,
+    connection: Request,
     db: Session = Depends(get_db),
 ) -> IndividualAuthResponse:
+    key = login_key(connection, "individual", str(request.email))
+    check_login(key)
     try:
         account = authenticate_individual(db, request.email, request.password.get_secret_value())
     except InvalidCredentialsError:
-        raise _invalid_credentials_response()
+        failed_logins.add(key)
+        raise _invalid_credentials_response() from None
+    failed_logins.clear(key)
 
     token, expires_in = create_access_token(
         subject=account.id,
@@ -135,7 +142,9 @@ def logout_current_individual(
 
 @router.get("/individual/me", response_model=IndividualSessionResponse)
 @router.get("/individual/session", response_model=IndividualSessionResponse)
-def current_individual(account: IndividualAccount = Depends(get_current_individual)) -> IndividualSessionResponse:
+def current_individual(
+    account: IndividualAccount = Depends(get_current_individual),
+) -> IndividualSessionResponse:
     return IndividualSessionResponse(user=_individual_response(account))
 
 
@@ -160,6 +169,7 @@ def get_individual_profile(
     "/organisation/register",
     response_model=OrganisationAuthResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_registrations)],
 )
 def register_organisation_account(
     request: OrganisationRegistrationRequest,
@@ -168,7 +178,7 @@ def register_organisation_account(
     try:
         account = register_organisation(db, request)
     except AccountAlreadyExistsError:
-        raise _account_exists_response()
+        raise _account_exists_response() from None
 
     token, expires_in = create_access_token(
         subject=account.id,
@@ -185,12 +195,17 @@ def register_organisation_account(
 @router.post("/organisation/login", response_model=OrganisationAuthResponse)
 def login_organisation(
     request: OrganisationLoginRequest,
+    connection: Request,
     db: Session = Depends(get_db),
 ) -> OrganisationAuthResponse:
+    key = login_key(connection, "organisation", str(request.email))
+    check_login(key)
     try:
         account = authenticate_organisation(db, request.email, request.password.get_secret_value())
     except InvalidCredentialsError:
-        raise _invalid_credentials_response()
+        failed_logins.add(key)
+        raise _invalid_credentials_response() from None
+    failed_logins.clear(key)
 
     token, expires_in = create_access_token(
         subject=account.id,

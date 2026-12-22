@@ -70,7 +70,9 @@ def auth_fixture():
     finally:
         with SessionLocal() as db:
             db.execute(delete(IndividualAccount).where(IndividualAccount.id.in_(created_individual_ids)))
-            db.execute(delete(OrganisationAccount).where(OrganisationAccount.id.in_(created_organisation_ids)))
+            db.execute(
+                delete(OrganisationAccount).where(OrganisationAccount.id.in_(created_organisation_ids))
+            )
             db.commit()
 
 

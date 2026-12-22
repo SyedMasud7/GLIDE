@@ -1,5 +1,6 @@
 """Typed career-intelligence response shapes."""
 
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -93,3 +94,16 @@ class CareerReadinessResponse(BaseModel):
     disclaimer: str = "This is a deterministic profile readiness estimate, not a hiring prediction."
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+class ReadinessHistoryPoint(BaseModel):
+    captured_at: datetime = Field(alias="capturedAt")
+    readiness: float
+    skill_level: float | None = Field(default=None, alias="skillLevel")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ReadinessHistoryResponse(BaseModel):
+    career: str | None
+    points: list[ReadinessHistoryPoint]

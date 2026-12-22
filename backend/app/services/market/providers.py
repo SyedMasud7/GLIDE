@@ -11,7 +11,7 @@ import json
 import math
 import threading
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from decimal import Decimal
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -76,20 +76,22 @@ class AdzunaMarketDataProvider:
     def _fetch(self, *, role: str, city: str, country_code: str) -> ExternalMarketObservation | None:
         if not self.enabled:
             return None
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         key = (country_code.casefold(), city.casefold(), role.casefold())
         with self._lock:
             cached = self._cache.get(key)
             if cached and now - cached[0] <= self.ttl:
                 return cached[1]
-        params = urlencode({
-            "app_id": self.app_id,
-            "app_key": self.app_key,
-            "what": role,
-            "where": city,
-            "results_per_page": 1,
-            "content-type": "application/json",
-        })
+        params = urlencode(
+            {
+                "app_id": self.app_id,
+                "app_key": self.app_key,
+                "what": role,
+                "where": city,
+                "results_per_page": 1,
+                "content-type": "application/json",
+            }
+        )
         request = Request(
             f"{self.API_ROOT}/{country_code.casefold()}/search/1?{params}",
             headers={"Accept": "application/json", "User-Agent": "GLIDE/12 market-provider"},
@@ -98,7 +100,9 @@ class AdzunaMarketDataProvider:
             with urlopen(request, timeout=5) as response:
                 payload: dict[str, Any] = json.loads(response.read().decode("utf-8"))
         except HTTPError as error:
-            self._provider_failure("provider_auth_failed" if error.code in {401, 403} else "temporarily_unavailable")
+            self._provider_failure(
+                "provider_auth_failed" if error.code in {401, 403} else "temporarily_unavailable"
+            )
             return None
         except (URLError, TimeoutError, OSError):
             self._provider_failure("temporarily_unavailable")
@@ -138,7 +142,9 @@ class AdzunaMarketDataProvider:
         signals: list[MarketSignal] = []
         for career in careers:
             location_parts = [context.location.name, context.location.region]
-            location_parts.append("India" if context.location.country_code == "IN" else context.location.country_code)
+            location_parts.append(
+                "India" if context.location.country_code == "IN" else context.location.country_code
+            )
             observation = self._fetch(
                 role=career.name,
                 city=", ".join(part for part in location_parts if part),
@@ -170,7 +176,10 @@ class AdzunaMarketDataProvider:
                     confidence=None,
                     is_simulation=False,
                     horizon=None,
-                    provenance={"raw_measure": "provider_job_result_count", "method": "log_scaled_comparative_index"},
+                    provenance={
+                        "raw_measure": "provider_job_result_count",
+                        "method": "log_scaled_comparative_index",
+                    },
                 )
             )
         return signals

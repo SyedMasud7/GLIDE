@@ -1,7 +1,6 @@
 """Pass 4 profile ownership and resume-ingestion integration tests."""
 
 from io import BytesIO
-from pathlib import Path
 from uuid import uuid4
 
 from docx import Document
@@ -74,8 +73,16 @@ def test_profile_crud_and_account_scoping(auth_fixture) -> None:
     )
     assert education.status_code == 201
     education_id = education.json()["id"]
-    assert client.get(f"/api/v1/individual/profile/education/{education_id}", headers=other_headers).status_code == 404
-    assert client.patch(f"/api/v1/individual/profile/education/{education_id}", headers=headers, json={"degree": "MSc"}).status_code == 200
+    assert (
+        client.get(f"/api/v1/individual/profile/education/{education_id}", headers=other_headers).status_code
+        == 404
+    )
+    assert (
+        client.patch(
+            f"/api/v1/individual/profile/education/{education_id}", headers=headers, json={"degree": "MSc"}
+        ).status_code
+        == 200
+    )
 
     experience = client.post(
         "/api/v1/individual/profile/experience",
@@ -84,7 +91,12 @@ def test_profile_crud_and_account_scoping(auth_fixture) -> None:
     )
     assert experience.status_code == 201
     experience_id = experience.json()["id"]
-    assert client.delete(f"/api/v1/individual/profile/experience/{experience_id}", headers=other_headers).status_code == 404
+    assert (
+        client.delete(
+            f"/api/v1/individual/profile/experience/{experience_id}", headers=other_headers
+        ).status_code
+        == 404
+    )
 
     skill = client.post(
         "/api/v1/individual/profile/skills",
@@ -94,7 +106,12 @@ def test_profile_crud_and_account_scoping(auth_fixture) -> None:
     assert skill.status_code == 201
     skill_id = skill.json()["id"]
     assert client.get("/api/v1/individual/profile/skills", headers=headers).json()[0]["name"] == "Python"
-    assert client.patch(f"/api/v1/individual/profile/skills/{skill_id}", headers=other_headers, json={"source": "x"}).status_code == 404
+    assert (
+        client.patch(
+            f"/api/v1/individual/profile/skills/{skill_id}", headers=other_headers, json={"source": "x"}
+        ).status_code
+        == 404
+    )
 
     certification = client.post(
         "/api/v1/individual/profile/certifications",
@@ -103,13 +120,23 @@ def test_profile_crud_and_account_scoping(auth_fixture) -> None:
     )
     assert certification.status_code == 201
     certification_id = certification.json()["id"]
-    assert client.delete(f"/api/v1/individual/profile/certifications/{certification_id}", headers=other_headers).status_code == 404
+    assert (
+        client.delete(
+            f"/api/v1/individual/profile/certifications/{certification_id}", headers=other_headers
+        ).status_code
+        == 404
+    )
 
-    location = client.put("/api/v1/individual/profile/location", headers=headers, json={"location": "Bengaluru"})
+    location = client.put(
+        "/api/v1/individual/profile/location", headers=headers, json={"location": "Bengaluru"}
+    )
     assert location.status_code == 200
     assert location.json()["profile"]["location"] == "Bengaluru"
 
-    assert client.delete(f"/api/v1/individual/profile/education/{education_id}", headers=headers).status_code == 200
+    assert (
+        client.delete(f"/api/v1/individual/profile/education/{education_id}", headers=headers).status_code
+        == 200
+    )
     assert client.delete(f"/api/v1/individual/profile/skills/{skill_id}", headers=headers).status_code == 200
 
 
@@ -127,11 +154,18 @@ def test_career_target_is_profile_owned(auth_fixture) -> None:
         career_id = str(career.id)
         domain_id = domain.id
     try:
-        response = client.put("/api/v1/individual/profile/career-target", headers=headers, json={"careerId": career_id})
+        response = client.put(
+            "/api/v1/individual/profile/career-target", headers=headers, json={"careerId": career_id}
+        )
         assert response.status_code == 200
         assert response.json()["profile"]["targetCareerId"] == career_id
         target_id = response.json()["profile"]["careerTargets"][0]["id"]
-        assert client.delete(f"/api/v1/individual/profile/career-target/{target_id}", headers=headers).status_code == 200
+        assert (
+            client.delete(
+                f"/api/v1/individual/profile/career-target/{target_id}", headers=headers
+            ).status_code
+            == 200
+        )
     finally:
         with SessionLocal() as db:
             db.execute(delete(CareerTarget).where(CareerTarget.career_id == career_id))
@@ -172,21 +206,38 @@ def test_resume_pdf_docx_validation_and_ownership(auth_fixture) -> None:
         assert docx.status_code == 201, docx.text
         uploaded_ids.append(docx.json()["resumeId"])
         assert "Backend engineer" in docx.json()["parsedData"]["extractedText"]
-        assert client.get(f"/api/v1/intelligence/resume/{uploaded_ids[0]}", headers=other_headers).status_code == 404
-        assert client.post(
-            "/api/v1/intelligence/resume/upload",
-            headers=headers,
-            files={"file": ("resume.txt", b"not allowed", "text/plain")},
-        ).status_code == 415
-        assert client.post(
-            "/api/v1/intelligence/resume/upload",
-            headers=headers,
-            files={"file": ("resume.pdf", b"%PDF-invalid", "application/pdf")},
-        ).status_code == 422
+        assert (
+            client.get(f"/api/v1/intelligence/resume/{uploaded_ids[0]}", headers=other_headers).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/api/v1/intelligence/resume/upload",
+                headers=headers,
+                files={"file": ("resume.txt", b"not allowed", "text/plain")},
+            ).status_code
+            == 415
+        )
+        assert (
+            client.post(
+                "/api/v1/intelligence/resume/upload",
+                headers=headers,
+                files={"file": ("resume.pdf", b"%PDF-invalid", "application/pdf")},
+            ).status_code
+            == 422
+        )
     finally:
         with SessionLocal() as db:
-            profile_id = db.scalar(select(IndividualProfile.id).where(IndividualProfile.account_id == auth_fixture["individual_a"]["user"]["id"]))
-            keys = list(db.scalars(select(Resume.storage_key).where(Resume.profile_id == profile_id))) if profile_id else []
+            profile_id = db.scalar(
+                select(IndividualProfile.id).where(
+                    IndividualProfile.account_id == auth_fixture["individual_a"]["user"]["id"]
+                )
+            )
+            keys = (
+                list(db.scalars(select(Resume.storage_key).where(Resume.profile_id == profile_id)))
+                if profile_id
+                else []
+            )
         storage = LocalResumeStorage()
         for key in keys:
             storage.remove(key)

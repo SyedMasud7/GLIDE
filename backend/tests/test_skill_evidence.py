@@ -14,7 +14,7 @@ def _evidence(skills: dict[str, SkillEvidence]) -> ProfileEvidence:
     return ProfileEvidence(
         profile=None,  # type: ignore[arg-type]
         skills=skills,
-        education_text="",
+        education_fields=(),
         experience_text="",
         certification_text="",
         portfolio_text="",

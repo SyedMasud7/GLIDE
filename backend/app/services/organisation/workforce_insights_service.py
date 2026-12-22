@@ -4,24 +4,39 @@ from statistics import mean
 
 from sqlalchemy.orm import Session
 
-from app.services.organisation.service import OrganisationContext, load_reference_skills, make_talent_gaps, metadata
+from app.services.organisation.service import (
+    OrganisationContext,
+    load_reference_skills,
+    make_talent_gaps,
+    metadata,
+)
 
 
 def get_workforce_insights(db: Session, context: OrganisationContext, *, limit: int = 10) -> dict:
-    skills = load_reference_skills(db, context, limit=max(limit, 10))
+    # Same skill pool as the Talent Gap Radar, so both report the same gaps and coverage.
+    skills = load_reference_skills(db, context, limit=max(limit, 15))
     gaps = make_talent_gaps(skills, context, limit=max(limit, 10))
-    current_coverage = round(
-        mean(min(100.0, gap.current_level / gap.required_level * 100) for gap in gaps), 2
-    ) if gaps else 0.0
+    current_coverage = (
+        round(mean(min(100.0, gap.current_level / gap.required_level * 100) for gap in gaps), 2)
+        if gaps
+        else 0.0
+    )
     trends = [
-        {"period": f"reference-{index}", "coverage_percent": round(max(0.0, current_coverage - (4 - index) * 1.5), 2)}
+        {
+            "period": f"reference-{index}",
+            "coverage_percent": round(max(0.0, current_coverage - (4 - index) * 1.5), 2),
+        }
         for index in range(5)
     ]
     departments: dict[str, list[float]] = {}
     for gap in gaps:
         departments.setdefault(gap.category, []).append(gap.current_level / gap.required_level * 100)
     breakdown = [
-        {"capability": category, "coverage_percent": round(mean(values), 2), "gap_count": sum(1 for gap in gaps if gap.category == category and gap.severity != "Healthy")}
+        {
+            "capability": category,
+            "coverage_percent": round(mean(values), 2),
+            "gap_count": sum(1 for gap in gaps if gap.category == category and gap.severity != "Healthy"),
+        }
         for category, values in sorted(departments.items())
     ]
     return {

@@ -109,11 +109,14 @@ def test_profile_location_is_used_and_unknown_city_does_not_fallback(auth_fixtur
 def test_market_security_and_parameter_validation(auth_fixture) -> None:
     client: TestClient = auth_fixture["client"]
     assert client.get("/api/v1/market/pulse", params={"location": "Pune"}).status_code == 401
-    assert client.get(
-        "/api/v1/market/pulse",
-        params={"location": "Pune"},
-        headers=_headers(auth_fixture["organisation_a"]),
-    ).status_code == 403
+    assert (
+        client.get(
+            "/api/v1/market/pulse",
+            params={"location": "Pune"},
+            headers=_headers(auth_fixture["organisation_a"]),
+        ).status_code
+        == 403
+    )
     invalid_limit = client.get(
         "/api/v1/market/roles",
         params={"location": "Pune", "limit": 0},

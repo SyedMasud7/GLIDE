@@ -47,9 +47,7 @@ def _find_domain(db: Session, value: str | None) -> CareerDomain | None:
         return None
     key = value.strip().casefold()
     return db.scalar(
-        select(CareerDomain).where(
-            (CareerDomain.name.ilike(key)) | (CareerDomain.slug.ilike(key))
-        )
+        select(CareerDomain).where((CareerDomain.name.ilike(key)) | (CareerDomain.slug.ilike(key)))
     )
 
 
@@ -102,17 +100,21 @@ def build_market_context(
     selected_domain = _find_domain(db, domain)
     if domain and selected_domain is None:
         return None
-    if selected_career is not None and selected_domain is not None and selected_career.career_domain_id != selected_domain.id:
+    if (
+        selected_career is not None
+        and selected_domain is not None
+        and selected_career.career_domain_id != selected_domain.id
+    ):
         return None
-    selected_domain = selected_domain or (selected_career.domain if selected_career is not None else profile.career_domain)
+    selected_domain = selected_domain or (
+        selected_career.domain if selected_career is not None else profile.career_domain
+    )
     location = resolve_market_location(
         db,
         requested=requested_location,
         profile_location=profile.location,
     )
-    profile_skills = tuple(
-        item.skill.name for item in profile.skills if item.skill is not None
-    )
+    profile_skills = tuple(item.skill.name for item in profile.skills if item.skill is not None)
     skills = _split_skills(selected_skills) or profile_skills
     return MarketContext(
         profile_id=profile.id,
@@ -122,7 +124,8 @@ def build_market_context(
         career=selected_career.name if selected_career else career,
         career_slug=selected_career.slug if selected_career else None,
         career_id=selected_career.id if selected_career else None,
-        experience_level=experience_level or (selected_career.typical_experience_level if selected_career else None),
+        experience_level=experience_level
+        or (selected_career.typical_experience_level if selected_career else None),
         selected_skills=skills,
         period_start=period_start,
         period_end=period_end,

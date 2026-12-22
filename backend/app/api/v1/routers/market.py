@@ -26,6 +26,14 @@ from app.schemas.market import (
     SkillDemandItem,
     SkillDemandResponse,
 )
+from app.models.career import Career
+from app.schemas.hiring import MarketHiringResponse
+from app.services.market.hiring_service import (
+    career_hiring,
+    city_summary,
+    load_careers_with_skills,
+    skill_hiring,
+)
 from app.services.market.data_sources import ReferenceMarketDataProvider
 from app.services.market.providers import get_external_market_provider
 from app.services.market.demand_service import get_role_demand
@@ -160,9 +168,7 @@ def _validate_horizon(horizon_months: int) -> None:
 def _find_skill(db: Session, value: str) -> Skill | None:
     key = normalized_key(value)
     slug = value.strip().casefold()
-    return db.scalar(
-        select(Skill).where((Skill.name.ilike(key)) | (Skill.slug.ilike(slug)))
-    )
+    return db.scalar(select(Skill).where((Skill.name.ilike(key)) | (Skill.slug.ilike(slug))))
 
 
 def _metadata(signal: MarketSignal, *, provider_status: str | None = None) -> MarketSourceMetadata:
@@ -179,7 +185,12 @@ def _metadata(signal: MarketSignal, *, provider_status: str | None = None) -> Ma
         sourceUrl=signal.source_url,
         retrievedAt=signal.retrieved_at,
         freshness=signal.freshness,
-        providerStatus=provider_status or ("verified_live" if signal.source_type == "verified" and not signal.is_simulation else "reference_fallback"),
+        providerStatus=provider_status
+        or (
+            "verified_live"
+            if signal.source_type == "verified" and not signal.is_simulation
+            else "reference_fallback"
+        ),
         verificationNote=(
             "Verified provider observation; source freshness is reported separately."
             if signal.source_type == "verified"
@@ -249,7 +260,9 @@ def _future_item(signal: MarketSignal) -> FutureSkillSignalItem:
     related_careers = list(provenance.get("related_career_names", []))
     if not related_careers and signal.career is not None:
         related_careers = [signal.career.name]
-    domain = provenance.get("domain_name") or (signal.career.domain.name if signal.career and signal.career.domain else "")
+    domain = provenance.get("domain_name") or (
+        signal.career.domain.name if signal.career and signal.career.domain else ""
+    )
     value = float(signal.numeric_value)
     return FutureSkillSignalItem(
         skillId=signal.skill.id,
@@ -265,7 +278,9 @@ def _future_item(signal: MarketSignal) -> FutureSkillSignalItem:
     )
 
 
-def _notice(context: MarketContext, signals: list[MarketSignal], *, provider_status: str | None = None) -> str:
+def _notice(
+    context: MarketContext, signals: list[MarketSignal], *, provider_status: str | None = None
+) -> str:
     if provider_status == "not_configured":
         if context.location.reference_supported and signals:
             return "Market data provider not configured; showing controlled reference/simulation data, not live market data."
@@ -273,17 +288,25 @@ def _notice(context: MarketContext, signals: list[MarketSignal], *, provider_sta
     if provider_status == "provider_auth_failed":
         return "Market data provider authentication failed; showing controlled reference/simulation data. Check provider credentials without changing your GLIDE login."
     if provider_status == "temporarily_unavailable":
-        return "Market data provider is temporarily unavailable; showing controlled reference/simulation data."
+        return (
+            "Market data provider is temporarily unavailable; showing controlled reference/simulation data."
+        )
     has_verified = any(signal.source_type == "verified" and not signal.is_simulation for signal in signals)
     has_reference = any(signal.source_type != "verified" or signal.is_simulation for signal in signals)
     if has_verified and has_reference:
         return "Verified provider observations are shown alongside controlled reference signals. Each item includes its own source and freshness; provider counts are not guarantees of employment."
     if has_verified:
         return "Verified provider observations are shown with source and retrieval freshness. Job counts are provider results, not guarantees of employment."
-    return REFERENCE_DATA_NOTICE if context.location.reference_supported and signals else NO_REFERENCE_DATA_NOTICE
+    return (
+        REFERENCE_DATA_NOTICE
+        if context.location.reference_supported and signals
+        else NO_REFERENCE_DATA_NOTICE
+    )
 
 
-def _role_signals(db: Session, context: MarketContext, *, limit: int, external_provider=None) -> list[MarketSignal]:
+def _role_signals(
+    db: Session, context: MarketContext, *, limit: int, external_provider=None
+) -> list[MarketSignal]:
     provider = external_provider or get_external_market_provider()
     external = provider.get_role_demand(db, context, limit=limit)
     if external:
@@ -328,7 +351,9 @@ def role_demand(
     account: IndividualAccount = Depends(get_current_individual),
     db: Session = Depends(get_db),
 ) -> RoleDemandResponse:
-    context = _market_context(db, account, location, domain, career, experience_level, skills, period_start, period_end)
+    context = _market_context(
+        db, account, location, domain, career, experience_level, skills, period_start, period_end
+    )
     external_provider = get_external_market_provider()
     signals = _role_signals(db, context, limit=limit, external_provider=external_provider)
     return RoleDemandResponse(
@@ -353,7 +378,9 @@ def skill_demand(
     account: IndividualAccount = Depends(get_current_individual),
     db: Session = Depends(get_db),
 ) -> SkillDemandResponse:
-    context = _market_context(db, account, location, domain, career, experience_level, skills, period_start, period_end)
+    context = _market_context(
+        db, account, location, domain, career, experience_level, skills, period_start, period_end
+    )
     signals = get_skill_demand(ReferenceMarketDataProvider(db), context, limit=limit)
     return SkillDemandResponse(
         location=_location(context),
@@ -377,7 +404,9 @@ def future_skills(
     account: IndividualAccount = Depends(get_current_individual),
     db: Session = Depends(get_db),
 ) -> FutureSkillResponse:
-    context = _market_context(db, account, location, domain, career, experience_level, skills, period_start, period_end)
+    context = _market_context(
+        db, account, location, domain, career, experience_level, skills, period_start, period_end
+    )
     signals = get_future_skill_signals(ReferenceMarketDataProvider(db), context, limit=limit)
     return FutureSkillResponse(
         location=_location(context),
@@ -470,6 +499,47 @@ def skill_forecast(
     )
 
 
+def _career_hiring_item(career: Career) -> dict:
+    return {"career_id": career.id, "career": career.name, **(career_hiring(career) or {})}
+
+
+@router.get("/hiring", response_model=MarketHiringResponse)
+def published_hiring(
+    location: str | None = Query(default=None, min_length=2, max_length=255),
+    career: str | None = Query(default=None, min_length=2, max_length=280),
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> MarketHiringResponse:
+    """Published Indian hiring figures for the person's city, career and its skills."""
+
+    context = build_market_context(db, account.id, requested_location=location, career=career)
+    if context is None:
+        raise HTTPException(status_code=404, detail="Market career or individual profile not found")
+    careers = load_careers_with_skills(db)
+    target = next((item for item in careers if item.id == context.career_id), None)
+    related = [
+        _career_hiring_item(item)
+        for item in careers
+        if target is not None
+        and item.id != target.id
+        and item.career_domain_id == target.career_domain_id
+        and career_hiring(item)
+    ]
+    skills = skill_hiring(careers)
+    wanted = {item.skill_id for item in target.skill_requirements} if target else set()
+    return MarketHiringResponse.model_validate(
+        {
+            **city_summary(context.location.name),
+            "career": _career_hiring_item(target) if target and career_hiring(target) else None,
+            "related": sorted(related, key=lambda item: (-item["change_percent"], item["career"]))[:8],
+            "skills": sorted(
+                (skills[skill_id] for skill_id in wanted if skill_id in skills),
+                key=lambda item: (-item.career_count, item.skill),
+            ),
+        }
+    )
+
+
 @router.get("/pulse", response_model=MarketPulseResponse)
 def market_pulse(
     location: str | None = Query(default=None, min_length=2, max_length=255),
@@ -483,7 +553,9 @@ def market_pulse(
     account: IndividualAccount = Depends(get_current_individual),
     db: Session = Depends(get_db),
 ) -> MarketPulseResponse:
-    context = _market_context(db, account, location, domain, career, experience_level, skills, period_start, period_end)
+    context = _market_context(
+        db, account, location, domain, career, experience_level, skills, period_start, period_end
+    )
     provider = ReferenceMarketDataProvider(db)
     external_provider = get_external_market_provider()
     role_signals = _role_signals(db, context, limit=limit, external_provider=external_provider)
@@ -493,7 +565,11 @@ def market_pulse(
     skill_items = [_skill_item(signal) for signal in skill_signals]
     future_items = [_future_item(signal) for signal in future_signals]
     primary = role_items[0] if role_items else None
-    metadata_signal = role_signals[0] if role_signals else (skill_signals[0] if skill_signals else (future_signals[0] if future_signals else None))
+    metadata_signal = (
+        role_signals[0]
+        if role_signals
+        else (skill_signals[0] if skill_signals else (future_signals[0] if future_signals else None))
+    )
     response = MarketPulseResponse(
         location=_location(context),
         career=context.career,
@@ -504,7 +580,9 @@ def market_pulse(
         topRoles=role_items,
         topSkills=skill_items,
         emergingSkills=future_items,
-        metadata=_metadata(metadata_signal, provider_status=external_provider.status) if metadata_signal else None,
+        metadata=_metadata(metadata_signal, provider_status=external_provider.status)
+        if metadata_signal
+        else None,
         referenceDataNotice=_notice(
             context,
             [*role_signals, *skill_signals, *future_signals],
@@ -513,8 +591,12 @@ def market_pulse(
     )
     if response.metadata is not None:
         all_signals = [*role_signals, *skill_signals, *future_signals]
-        has_verified = any(signal.source_type == "verified" and not signal.is_simulation for signal in all_signals)
-        has_reference = any(signal.source_type != "verified" or signal.is_simulation for signal in all_signals)
+        has_verified = any(
+            signal.source_type == "verified" and not signal.is_simulation for signal in all_signals
+        )
+        has_reference = any(
+            signal.source_type != "verified" or signal.is_simulation for signal in all_signals
+        )
         if external_provider.status == "verified_live" and has_verified and has_reference:
             response.metadata.provider_status = "mixed"
         elif not all_signals:

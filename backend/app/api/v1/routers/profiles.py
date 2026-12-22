@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -23,7 +22,6 @@ from app.models.individual import (
     IndividualSkill,
     Skill,
 )
-from app.models.market import Location
 from app.schemas.profiles import (
     CareerTargetResponse,
     CareerTargetUpsertRequest,
@@ -44,8 +42,10 @@ from app.schemas.profiles import (
     SkillAssociationUpdateRequest,
     SkillResponse,
 )
+from app.services.career.history import record_progress
 from app.services.nlp.normalizer import skill_key
-from app.services.market.location_service import normalize_location_name, resolve_market_location
+from app.services.nlp.skill_extractor import skill_slug
+from app.services.market.location_service import find_or_create_location
 
 router = APIRouter(prefix="/individual", tags=["profiles"])
 
@@ -59,7 +59,9 @@ def _profile_query(account_id: UUID):
             selectinload(IndividualProfile.education),
             selectinload(IndividualProfile.experience),
             selectinload(IndividualProfile.skills).selectinload(IndividualSkill.skill),
-            selectinload(IndividualProfile.certifications).selectinload(IndividualCertification.certification),
+            selectinload(IndividualProfile.certifications).selectinload(
+                IndividualCertification.certification
+            ),
             selectinload(IndividualProfile.career_targets).selectinload(CareerTarget.career),
             selectinload(IndividualProfile.career_domain),
             selectinload(IndividualProfile.location),
@@ -160,7 +162,9 @@ def update_profile(
     values.pop("career_domain", None)
     target_career = values.pop("target_career", None)
     if request.career_domain:
-        domain = db.scalar(select(CareerDomain).where(func.lower(CareerDomain.name) == request.career_domain.lower()))
+        domain = db.scalar(
+            select(CareerDomain).where(func.lower(CareerDomain.name) == request.career_domain.lower())
+        )
         if domain is None:
             raise _not_found("Career domain")
         profile.career_domain_id = domain.id
@@ -174,7 +178,12 @@ def update_profile(
         career = resolve_career_by_name(db, target_career)
         if career is None:
             raise _not_found("Target career")
-        target = db.scalar(select(CareerTarget).where(CareerTarget.profile_id == profile.id).order_by(CareerTarget.priority).limit(1))
+        target = db.scalar(
+            select(CareerTarget)
+            .where(CareerTarget.profile_id == profile.id)
+            .order_by(CareerTarget.priority)
+            .limit(1)
+        )
         if target is None:
             target = CareerTarget(profile_id=profile.id, career_id=career.id, priority=1, status="active")
             db.add(target)
@@ -185,7 +194,9 @@ def update_profile(
 
 
 @router.get("/profile/education", response_model=list[EducationResponse])
-def list_education(account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> list[Education]:
+def list_education(
+    account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)
+) -> list[Education]:
     return _get_profile(db, account).education
 
 
@@ -204,9 +215,15 @@ def create_education(
 
 
 @router.get("/profile/education/{education_id}", response_model=EducationResponse)
-def get_education(education_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> Education:
+def get_education(
+    education_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> Education:
     profile = _get_profile(db, account)
-    item = db.scalar(select(Education).where(Education.id == education_id, Education.profile_id == profile.id))
+    item = db.scalar(
+        select(Education).where(Education.id == education_id, Education.profile_id == profile.id)
+    )
     if item is None:
         raise _not_found("Education")
     return item
@@ -220,7 +237,9 @@ def update_education(
     db: Session = Depends(get_db),
 ) -> Education:
     profile = _get_profile(db, account)
-    item = db.scalar(select(Education).where(Education.id == education_id, Education.profile_id == profile.id))
+    item = db.scalar(
+        select(Education).where(Education.id == education_id, Education.profile_id == profile.id)
+    )
     if item is None:
         raise _not_found("Education")
     for field, value in request.model_dump(exclude_unset=True).items():
@@ -231,9 +250,15 @@ def update_education(
 
 
 @router.delete("/profile/education/{education_id}")
-def delete_education(education_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete_education(
+    education_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
     profile = _get_profile(db, account)
-    item = db.scalar(select(Education).where(Education.id == education_id, Education.profile_id == profile.id))
+    item = db.scalar(
+        select(Education).where(Education.id == education_id, Education.profile_id == profile.id)
+    )
     if item is None:
         raise _not_found("Education")
     db.delete(item)
@@ -242,7 +267,9 @@ def delete_education(education_id: UUID, account: IndividualAccount = Depends(ge
 
 
 @router.get("/profile/experience", response_model=list[ExperienceResponse])
-def list_experience(account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> list[Experience]:
+def list_experience(
+    account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)
+) -> list[Experience]:
     return _get_profile(db, account).experience
 
 
@@ -261,14 +288,20 @@ def create_experience(
 
 
 def _owned_experience(db: Session, profile_id: UUID, experience_id: UUID) -> Experience:
-    item = db.scalar(select(Experience).where(Experience.id == experience_id, Experience.profile_id == profile_id))
+    item = db.scalar(
+        select(Experience).where(Experience.id == experience_id, Experience.profile_id == profile_id)
+    )
     if item is None:
         raise _not_found("Experience")
     return item
 
 
 @router.get("/profile/experience/{experience_id}", response_model=ExperienceResponse)
-def get_experience(experience_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> Experience:
+def get_experience(
+    experience_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> Experience:
     return _owned_experience(db, _get_profile(db, account).id, experience_id)
 
 
@@ -288,7 +321,11 @@ def update_experience(
 
 
 @router.delete("/profile/experience/{experience_id}")
-def delete_experience(experience_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete_experience(
+    experience_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
     item = _owned_experience(db, _get_profile(db, account).id, experience_id)
     db.delete(item)
     db.commit()
@@ -296,12 +333,10 @@ def delete_experience(experience_id: UUID, account: IndividualAccount = Depends(
 
 
 @router.get("/profile/skills", response_model=list[SkillResponse])
-def list_skills(account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> list[SkillResponse]:
+def list_skills(
+    account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)
+) -> list[SkillResponse]:
     return [_skill_response(item) for item in _get_profile(db, account).skills]
-
-
-def _slugify(value: str) -> str:
-    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value.lower())).strip("-")
 
 
 @router.post("/profile/skills", response_model=SkillResponse, status_code=status.HTTP_201_CREATED)
@@ -313,25 +348,38 @@ def create_skill(
     profile = _get_profile(db, account)
     skill = db.get(Skill, request.skill_id) if request.skill_id else None
     if skill is None and request.name:
-        skill = db.scalar(select(Skill).where(func.lower(Skill.name) == skill_key(request.name)))
+        name = request.name.strip()
+        # The plain name also finds skills with punctuation, such as CI/CD and scikit-learn.
+        names = {skill_key(name), name.casefold()}
+        skill = db.scalar(select(Skill).where(func.lower(Skill.name).in_(names)))
         if skill is None:
-            skill = Skill(name=request.name.strip(), slug=_slugify(request.name))
+            skill = Skill(name=name, slug=skill_slug(name))
             db.add(skill)
             db.flush()
     if skill is None:
         raise _not_found("Skill")
-    if db.scalar(select(IndividualSkill).where(IndividualSkill.profile_id == profile.id, IndividualSkill.skill_id == skill.id)):
+    if db.scalar(
+        select(IndividualSkill).where(
+            IndividualSkill.profile_id == profile.id, IndividualSkill.skill_id == skill.id
+        )
+    ):
         raise HTTPException(status_code=409, detail="Skill is already associated with this profile")
-    item = IndividualSkill(profile_id=profile.id, skill_id=skill.id, **request.model_dump(exclude={"skill_id", "name"}))
+    record_progress(db, account.id)
+    item = IndividualSkill(
+        profile_id=profile.id, skill_id=skill.id, **request.model_dump(exclude={"skill_id", "name"})
+    )
     db.add(item)
     db.commit()
+    record_progress(db, account.id)
     db.refresh(item)
     return _skill_response(item)
 
 
 def _owned_skill(db: Session, profile_id: UUID, association_id: UUID) -> IndividualSkill:
     item = db.scalar(
-        select(IndividualSkill).options(selectinload(IndividualSkill.skill)).where(
+        select(IndividualSkill)
+        .options(selectinload(IndividualSkill.skill))
+        .where(
             IndividualSkill.id == association_id,
             IndividualSkill.profile_id == profile_id,
         )
@@ -342,28 +390,46 @@ def _owned_skill(db: Session, profile_id: UUID, association_id: UUID) -> Individ
 
 
 @router.patch("/profile/skills/{association_id}", response_model=SkillResponse)
-def update_skill(association_id: UUID, request: SkillAssociationUpdateRequest, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> SkillResponse:
+def update_skill(
+    association_id: UUID,
+    request: SkillAssociationUpdateRequest,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> SkillResponse:
     item = _owned_skill(db, _get_profile(db, account).id, association_id)
+    record_progress(db, account.id)
     for field, value in request.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
     db.commit()
+    record_progress(db, account.id)
+    db.refresh(item)
     return _skill_response(item)
 
 
 @router.delete("/profile/skills/{association_id}")
-def delete_skill(association_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete_skill(
+    association_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
     item = _owned_skill(db, _get_profile(db, account).id, association_id)
+    record_progress(db, account.id)
     db.delete(item)
     db.commit()
+    record_progress(db, account.id)
     return {"success": True}
 
 
 @router.get("/profile/certifications", response_model=list[CertificationResponse])
-def list_certifications(account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> list[CertificationResponse]:
+def list_certifications(
+    account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)
+) -> list[CertificationResponse]:
     return [_certification_response(item) for item in _get_profile(db, account).certifications]
 
 
-@router.post("/profile/certifications", response_model=CertificationResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/profile/certifications", response_model=CertificationResponse, status_code=status.HTTP_201_CREATED
+)
 def create_certification(
     request: CertificationAssociationCreateRequest,
     account: IndividualAccount = Depends(get_current_individual),
@@ -384,7 +450,12 @@ def create_certification(
             db.flush()
     if certification is None:
         raise _not_found("Certification")
-    if db.scalar(select(IndividualCertification).where(IndividualCertification.profile_id == profile.id, IndividualCertification.certification_id == certification.id)):
+    if db.scalar(
+        select(IndividualCertification).where(
+            IndividualCertification.profile_id == profile.id,
+            IndividualCertification.certification_id == certification.id,
+        )
+    ):
         raise HTTPException(status_code=409, detail="Certification is already associated with this profile")
     fields = request.model_dump(exclude={"certification_id", "name", "issuer"})
     item = IndividualCertification(profile_id=profile.id, certification_id=certification.id, **fields)
@@ -398,7 +469,9 @@ def create_certification(
 
 def _owned_certification(db: Session, profile_id: UUID, association_id: UUID) -> IndividualCertification:
     item = db.scalar(
-        select(IndividualCertification).options(selectinload(IndividualCertification.certification)).where(
+        select(IndividualCertification)
+        .options(selectinload(IndividualCertification.certification))
+        .where(
             IndividualCertification.id == association_id,
             IndividualCertification.profile_id == profile_id,
         )
@@ -409,7 +482,12 @@ def _owned_certification(db: Session, profile_id: UUID, association_id: UUID) ->
 
 
 @router.patch("/profile/certifications/{association_id}", response_model=CertificationResponse)
-def update_certification(association_id: UUID, request: CertificationAssociationUpdateRequest, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> CertificationResponse:
+def update_certification(
+    association_id: UUID,
+    request: CertificationAssociationUpdateRequest,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> CertificationResponse:
     item = _owned_certification(db, _get_profile(db, account).id, association_id)
     for field, value in request.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
@@ -418,7 +496,11 @@ def update_certification(association_id: UUID, request: CertificationAssociation
 
 
 @router.delete("/profile/certifications/{association_id}")
-def delete_certification(association_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete_certification(
+    association_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
     item = _owned_certification(db, _get_profile(db, account).id, association_id)
     db.delete(item)
     db.commit()
@@ -426,7 +508,9 @@ def delete_certification(association_id: UUID, account: IndividualAccount = Depe
 
 
 @router.get("/profile/career-targets", response_model=list[CareerTargetResponse])
-def list_career_targets(account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> list[CareerTargetResponse]:
+def list_career_targets(
+    account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)
+) -> list[CareerTargetResponse]:
     return [_career_target_response(item) for item in _get_profile(db, account).career_targets]
 
 
@@ -439,7 +523,11 @@ def upsert_career_target(
     profile = _get_profile(db, account)
     if db.get(Career, request.career_id) is None:
         raise _not_found("Career")
-    target = db.scalar(select(CareerTarget).where(CareerTarget.profile_id == profile.id, CareerTarget.career_id == request.career_id))
+    target = db.scalar(
+        select(CareerTarget).where(
+            CareerTarget.profile_id == profile.id, CareerTarget.career_id == request.career_id
+        )
+    )
     if target is None:
         target = CareerTarget(profile_id=profile.id, **request.model_dump())
         db.add(target)
@@ -451,9 +539,15 @@ def upsert_career_target(
 
 
 @router.delete("/profile/career-target/{target_id}")
-def delete_career_target(target_id: UUID, account: IndividualAccount = Depends(get_current_individual), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete_career_target(
+    target_id: UUID,
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
     profile = _get_profile(db, account)
-    target = db.scalar(select(CareerTarget).where(CareerTarget.id == target_id, CareerTarget.profile_id == profile.id))
+    target = db.scalar(
+        select(CareerTarget).where(CareerTarget.id == target_id, CareerTarget.profile_id == profile.id)
+    )
     if target is None:
         raise _not_found("Career target")
     db.delete(target)
@@ -468,12 +562,6 @@ def update_location(
     db: Session = Depends(get_db),
 ) -> ProfileMutationResponse:
     profile = _get_profile(db, account)
-    resolved = resolve_market_location(db, requested=request.location, profile_location=None)
-    location = db.get(Location, resolved.location_id) if resolved.location_id else db.scalar(select(Location).where(func.lower(Location.name) == normalize_location_name(request.location).lower()))
-    if location is None:
-        location = Location(name=normalize_location_name(request.location))
-        db.add(location)
-        db.flush()
-    profile.location_id = location.id
+    profile.location_id = find_or_create_location(db, request.location).id
     db.commit()
     return ProfileMutationResponse(profile=_profile_response(_get_profile(db, account)))

@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_organisation
 from app.db.dependencies import get_db
-from app.models.market import Location
 from app.models.organisation import OrganisationAccount, OrganisationProfile
 from app.schemas.organisation import (
     OrganisationCommandCenterResponse,
@@ -30,11 +29,16 @@ from app.schemas.organisation import (
 from app.services.organisation.command_center_service import get_command_center
 from app.services.organisation.future_skill_service import get_future_skills
 from app.services.organisation.role_demand_service import get_role_demand
-from app.services.organisation.service import OrganisationContext, OrganisationMetadata, TalentGap, build_organisation_context
+from app.services.organisation.service import (
+    OrganisationContext,
+    OrganisationMetadata,
+    TalentGap,
+    build_organisation_context,
+)
 from app.services.organisation.talent_gap_service import get_talent_gap_radar
 from app.services.organisation.talent_intelligence_service import get_talent_intelligence
 from app.services.organisation.workforce_insights_service import get_workforce_insights
-from app.services.market.location_service import resolve_market_location
+from app.services.market.location_service import find_or_create_location
 
 router = APIRouter(prefix="/organisation", tags=["organisation"])
 
@@ -45,7 +49,9 @@ REFERENCE_DATA_NOTICE = (
 )
 
 
-def _context_or_error(db: Session, account: OrganisationAccount, requested_location: str | None) -> OrganisationContext:
+def _context_or_error(
+    db: Session, account: OrganisationAccount, requested_location: str | None
+) -> OrganisationContext:
     context = build_organisation_context(db, account, requested_location=requested_location)
     if context is None:
         raise HTTPException(status_code=404, detail="Organisation profile not found")
@@ -92,7 +98,9 @@ def _gap_response(value: TalentGap) -> OrganisationTalentGapItem:
     )
 
 
-def _role_response(value, metadata: OrganisationMetadata) -> OrganisationRoleDemandItem:
+def _role_response(
+    value, metadata: OrganisationMetadata, hiring: dict | None = None
+) -> OrganisationRoleDemandItem:
     return OrganisationRoleDemandItem(
         careerId=value.career_id,
         career=value.career,
@@ -100,11 +108,12 @@ def _role_response(value, metadata: OrganisationMetadata) -> OrganisationRoleDem
         demandIndex=value.demand_index,
         trend=value.trend,
         relevantSkills=list(value.relevant_skills),
+        hiring=hiring,
         metadata=_metadata_response(metadata),
     )
 
 
-def _skill_response(value, metadata: OrganisationMetadata) -> OrganisationSkillDemandItem:
+def _skill_response(value, metadata: OrganisationMetadata, hiring=None) -> OrganisationSkillDemandItem:
     importance = "high" if value.demand_index >= 75 else "moderate" if value.demand_index >= 55 else "low"
     return OrganisationSkillDemandItem(
         skillId=value.skill_id,
@@ -113,6 +122,8 @@ def _skill_response(value, metadata: OrganisationMetadata) -> OrganisationSkillD
         demandIndex=value.demand_index,
         trend=value.trend,
         importance=importance,
+        hiringChangePercent=hiring.change_percent if hiring else None,
+        careerCount=hiring.career_count if hiring else 0,
         relatedRoles=list(value.related_roles),
         metadata=_metadata_response(metadata),
     )
@@ -128,6 +139,7 @@ def _future_response(value, metadata: OrganisationMetadata) -> OrganisationFutur
         horizon=value.horizon,
         rationale=value.rationale,
         confidence=value.confidence,
+        history=[{"period": period, "demandIndex": index} for period, index in value.history],
         metadata=_metadata_response(metadata),
     )
 
@@ -135,12 +147,18 @@ def _future_response(value, metadata: OrganisationMetadata) -> OrganisationFutur
 def _notice(context: OrganisationContext) -> str:
     if context.location.reference_supported:
         return REFERENCE_DATA_NOTICE
-    return REFERENCE_DATA_NOTICE + " No location-specific controlled signal was available; the response uses an anonymized reference baseline."
+    return (
+        REFERENCE_DATA_NOTICE
+        + " No location-specific controlled signal was available; the response uses an anonymized reference baseline."
+    )
 
 
-def _profile_response(profile: OrganisationProfile) -> OrganisationProfileResponse:
+def _profile_response(
+    account: OrganisationAccount, profile: OrganisationProfile
+) -> OrganisationProfileResponse:
     return OrganisationProfileResponse(
         id=profile.id,
+        organisationType=account.organisation_type,
         companyName=profile.company_name,
         industry=profile.industry,
         size=profile.size,
@@ -156,7 +174,7 @@ def get_own_profile(
 ) -> OrganisationProfileResponse:
     if account.profile is None:
         raise HTTPException(status_code=404, detail="Organisation profile not found")
-    return _profile_response(account.profile)
+    return _profile_response(account, account.profile)
 
 
 @router.patch("/profile", response_model=OrganisationProfileResponse)
@@ -182,22 +200,22 @@ def update_own_profile(
             )
         )
         if duplicate is not None:
-            raise HTTPException(status_code=409, detail="An organisation with that company name already exists")
+            raise HTTPException(
+                status_code=409, detail="An organisation with that company name already exists"
+            )
         profile.company_name = values.pop("company_name")
     if "location" in values:
-        location_name = values.pop("location")
-        resolved = resolve_market_location(db, requested=location_name, profile_location=None)
-        location = db.get(Location, resolved.location_id) if resolved.location_id else None
-        if location is None:
-            raise HTTPException(status_code=404, detail="Location not found in the GLIDE reference catalog")
-        profile.location_id = location.id
+        location_name = (values.pop("location") or "").strip()
+        if not location_name:
+            raise HTTPException(status_code=422, detail="Enter a city")
+        profile.location_id = find_or_create_location(db, location_name).id
     if "settings" in values:
         profile.settings = {**(profile.settings or {}), **(values.pop("settings") or {})}
     for field, value in values.items():
         setattr(profile, field, value)
     db.commit()
     db.refresh(profile)
-    return _profile_response(profile)
+    return _profile_response(account, profile)
 
 
 @router.get("/command-center", response_model=OrganisationCommandCenterResponse)
@@ -214,10 +232,15 @@ def command_center(
         context=_context_response(context),
         coveragePercent=data["coverage_percent"],
         criticalSkillGaps=[_gap_response(item) for item in data["critical_skill_gaps"]],
-        highPriorityTalentNeeds=[_role_response(item, metadata) for item in data["high_priority_talent_needs"]],
+        highPriorityTalentNeeds=[
+            _role_response(item, metadata) for item in data["high_priority_talent_needs"]
+        ],
         roleDemandIndicators=[_role_response(item, metadata) for item in data["role_demand_indicators"]],
         emergingSkills=[_future_response(item, metadata) for item in data["emerging_skills"]],
-        readinessTrend=[OrganisationTrendPoint(period=item["period"], coveragePercent=item["coverage_percent"]) for item in data["readiness_trend"]],
+        readinessTrend=[
+            OrganisationTrendPoint(period=item["period"], coveragePercent=item["coverage_percent"])
+            for item in data["readiness_trend"]
+        ],
         metadata=_metadata_response(metadata),
         referenceDataNotice=_notice(context),
     )
@@ -254,8 +277,15 @@ def role_demand(
     data = get_role_demand(db, context, limit=limit)
     return OrganisationRoleDemandResponse(
         context=_context_response(context),
-        roles=[_role_response(item, data["metadata"]) for item in data["roles"]],
-        skills=[_skill_response(item, data["metadata"]) for item in data["skills"]],
+        roles=[
+            _role_response(item, data["metadata"], data["career_hiring"].get(item.career_id))
+            for item in data["roles"]
+        ],
+        skills=[
+            _skill_response(item, data["metadata"], data["skill_hiring"].get(item.skill_id))
+            for item in data["skills"]
+        ],
+        market=data["market"],
         metadata=_metadata_response(data["metadata"]),
         referenceDataNotice=_notice(context),
     )
@@ -273,7 +303,10 @@ def workforce_insights(
     return OrganisationWorkforceInsightsResponse(
         context=_context_response(context),
         coveragePercent=data["coverage_percent"],
-        readinessTrend=[OrganisationTrendPoint(period=item["period"], coveragePercent=item["coverage_percent"]) for item in data["readiness_trend"]],
+        readinessTrend=[
+            OrganisationTrendPoint(period=item["period"], coveragePercent=item["coverage_percent"])
+            for item in data["readiness_trend"]
+        ],
         capabilityBreakdown=data["capability_breakdown"],
         indicators=data["indicators"],
         metadata=_metadata_response(data["metadata"]),

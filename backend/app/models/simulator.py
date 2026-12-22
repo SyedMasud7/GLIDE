@@ -31,5 +31,9 @@ class SimulatorScenario(ModelBase):
     hypothetical_skill_ids: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     hypothetical_skill_levels: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
+    experience_months: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # What the simulation returned when it was saved.
+    result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+
     account = relationship("IndividualAccount", back_populates="simulator_scenarios")
     target_career = relationship("Career")

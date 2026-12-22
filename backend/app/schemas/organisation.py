@@ -1,15 +1,18 @@
 """Organisation profile and intelligence response schemas."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.market import MarketLocationResponse
 
+from app.schemas.hiring import CareerHiring, HiringSummary
+
 
 class OrganisationProfileResponse(BaseModel):
     id: UUID
+    organisation_type: str = Field(alias="organisationType")
     company_name: str = Field(alias="companyName")
     industry: str | None = None
     size: str | None = None
@@ -61,6 +64,7 @@ class OrganisationRoleDemandItem(BaseModel):
     demand_index: float = Field(alias="demandIndex")
     trend: str
     relevant_skills: list[str] = Field(alias="relevantSkills")
+    hiring: CareerHiring | None = None
     metadata: OrganisationMetadataResponse
 
     model_config = ConfigDict(populate_by_name=True)
@@ -74,7 +78,17 @@ class OrganisationSkillDemandItem(BaseModel):
     trend: str
     importance: str
     related_roles: list[str] = Field(alias="relatedRoles")
+    # Average hiring change of all careers in GLIDE that need the skill.
+    hiring_change_percent: float | None = Field(default=None, alias="hiringChangePercent")
+    career_count: int = Field(default=0, alias="careerCount")
     metadata: OrganisationMetadataResponse
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class OrganisationDemandPoint(BaseModel):
+    period: date
+    demand_index: float = Field(alias="demandIndex")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -88,6 +102,7 @@ class OrganisationFutureSkillItem(BaseModel):
     horizon: str | None = None
     rationale: str
     confidence: float | None = None
+    history: list[OrganisationDemandPoint] = Field(default_factory=list)
     metadata: OrganisationMetadataResponse
 
     model_config = ConfigDict(populate_by_name=True)
@@ -113,6 +128,7 @@ class OrganisationSkillDistributionItem(BaseModel):
     workforce_share_percent: float = Field(alias="workforceSharePercent")
     coverage_percent: float = Field(alias="coveragePercent")
     concentration: str
+    severity: str | None = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -178,6 +194,7 @@ class OrganisationRoleDemandResponse(BaseModel):
     context: OrganisationContextResponse
     roles: list[OrganisationRoleDemandItem]
     skills: list[OrganisationSkillDemandItem]
+    market: HiringSummary
     metadata: OrganisationMetadataResponse
     reference_data_notice: str = Field(alias="referenceDataNotice")
 

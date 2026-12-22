@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.learning import CourseResponse
+
 RecommendationStatus = Literal["recommended", "saved", "started", "completed", "dismissed"]
 
 
@@ -41,8 +43,10 @@ class RecommendationResponse(BaseModel):
     prerequisites: list[str] = Field(default_factory=list)
     exam_status: str | None = Field(default=None, alias="examStatus")
     level: str | None = None
+    match_score: float | None = Field(default=None, alias="matchScore")
     category: str | None = None
     expected_outcome: str | None = Field(default=None, alias="expectedOutcome")
+    courses: list[CourseResponse] = Field(default_factory=list)
 
     model_config = ConfigDict(populate_by_name=True)
 

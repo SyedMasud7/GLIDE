@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from uuid import UUID
+from typing import TYPE_CHECKING
 
 from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
+
+if TYPE_CHECKING:
+    from app.models.career import Career
+    from app.models.individual import IndividualProfile, Skill
 
 
 class LearningItem(ModelBase):

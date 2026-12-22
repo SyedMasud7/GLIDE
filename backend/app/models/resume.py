@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
+from typing import TYPE_CHECKING
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
+
+if TYPE_CHECKING:
+    from app.models.individual import IndividualProfile
 
 
 class Resume(ModelBase):

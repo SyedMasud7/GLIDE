@@ -1,6 +1,8 @@
 """Authenticated career scenario simulation."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -53,10 +55,11 @@ def _scenario_response(db: Session, scenario: SimulatorScenario) -> SimulatorSce
         targetCareerId=scenario.target_career_id,
         hypotheticalSkills=[skill.name for skill in skills],
         hypotheticalSkillLevels={
-            str(name): str(level)
-            for name, level in (scenario.hypothetical_skill_levels or {}).items()
+            str(name): str(level) for name, level in (scenario.hypothetical_skill_levels or {}).items()
         },
         horizonMonths=scenario.horizon_months,
+        experienceMonths=scenario.experience_months,
+        result=scenario.result,
         createdAt=scenario.created_at,
         updatedAt=scenario.updated_at,
     )
@@ -64,6 +67,7 @@ def _scenario_response(db: Session, scenario: SimulatorScenario) -> SimulatorSce
 
 @router.get("/options", response_model=SimulatorOptionsResponse)
 def simulator_options(
+    target_career: str | None = Query(default=None, alias="targetCareer", min_length=2, max_length=255),
     account: IndividualAccount = Depends(get_current_individual),
     db: Session = Depends(get_db),
 ) -> SimulatorOptionsResponse:
@@ -71,7 +75,12 @@ def simulator_options(
     if target is None or target[1] is None:
         raise HTTPException(status_code=404, detail="A target career and individual profile are required")
     evidence, career = target
+    if target_career is not None:
+        career = resolve_career_by_name(db, target_career)
+        if career is None:
+            raise HTTPException(status_code=404, detail="Target career not found")
     target_skill_ids = {item.skill_id for item in career.skill_requirements if item.skill is not None}
+    careers = db.scalars(select(Career.name).where(Career.skill_requirements.any()).order_by(Career.name))
     options = []
     for skill in db.scalars(select(Skill).order_by(Skill.category, Skill.name)).all():
         current = evidence.skills.get(skill_key(skill.name))
@@ -85,7 +94,9 @@ def simulator_options(
                 targetRequirement=skill.id in target_skill_ids,
             )
         )
-    return SimulatorOptionsResponse(targetCareer=career.name, targetCareerId=career.id, skills=options)
+    return SimulatorOptionsResponse(
+        targetCareer=career.name, targetCareerId=career.id, skills=options, careers=list(careers)
+    )
 
 
 @router.get("/scenarios", response_model=SimulatorScenariosResponse)
@@ -97,7 +108,7 @@ def list_scenarios(
         select(SimulatorScenario)
         .where(SimulatorScenario.account_id == account.id)
         .options(selectinload(SimulatorScenario.target_career))
-        .order_by(desc(SimulatorScenario.created_at))
+        .order_by(desc(SimulatorScenario.updated_at))
     ).all()
     return SimulatorScenariosResponse(scenarios=[_scenario_response(db, row) for row in rows])
 
@@ -117,19 +128,38 @@ def save_scenario(
     requested_levels = {
         normalized_key(name): level for name, level in request.hypothetical_skill_levels.items()
     }
-    scenario = SimulatorScenario(
-        account_id=account.id,
-        target_career_id=career.id,
-        name=request.name.strip(),
+    result = run_simulation(
+        db,
+        account.id,
+        target_career=career.name,
+        hypothetical_skills=request.hypothetical_skills,
+        hypothetical_skill_levels=request.hypothetical_skill_levels,
         horizon_months=request.horizon_months,
-        hypothetical_skill_ids=[str(skill.id) for skill in valid],
-        hypothetical_skill_levels={
-            skill.name: requested_levels.get(normalized_key(skill.name), "working")
-            for skill in valid
-            if normalized_key(skill.name) in requested_levels
-        },
+        experience_months=request.experience_months,
     )
-    db.add(scenario)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Individual profile not found")
+    # Saving under a name that exists updates that scenario.
+    name = request.name.strip()
+    scenario = db.scalar(
+        select(SimulatorScenario).where(
+            SimulatorScenario.account_id == account.id, SimulatorScenario.name == name
+        )
+    )
+    if scenario is None:
+        scenario = SimulatorScenario(account_id=account.id, name=name)
+        db.add(scenario)
+    scenario.target_career_id = career.id
+    scenario.horizon_months = request.horizon_months
+    scenario.experience_months = request.experience_months
+    scenario.hypothetical_skill_ids = [str(skill.id) for skill in valid]
+    scenario.hypothetical_skill_levels = {
+        skill.name: requested_levels[normalized_key(skill.name)]
+        for skill in valid
+        if normalized_key(skill.name) in requested_levels
+    }
+    scenario.result = SimulatorResponse(**result).model_dump(mode="json", by_alias=True)
+    scenario.updated_at = datetime.now(UTC)
     db.commit()
     db.refresh(scenario)
     scenario.target_career = career
@@ -167,6 +197,7 @@ def simulate(
         hypothetical_skills=request.hypothetical_skills,
         hypothetical_skill_levels=request.hypothetical_skill_levels,
         horizon_months=request.horizon_months,
+        experience_months=request.experience_months,
         requested_location=request.location,
     )
     if result is None:

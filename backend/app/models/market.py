@@ -5,19 +5,34 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
 
+if TYPE_CHECKING:
+    from app.models.career import Career, CareerDomain
+    from app.models.individual import Experience, IndividualProfile, Skill
+    from app.models.organisation import OrganisationProfile
+
 
 class Location(ModelBase):
     __tablename__ = "locations"
-    __table_args__ = (
-        UniqueConstraint("name", "country_code", name="uq_locations_name_country_code"),
-    )
+    __table_args__ = (UniqueConstraint("name", "country_code", name="uq_locations_name_country_code"),)
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)

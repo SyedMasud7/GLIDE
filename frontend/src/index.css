@@ -4,7 +4,9 @@
 
 @theme {
   --font-sans: "Geist Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-mono:
+    "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -31,6 +33,12 @@
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/*
+ * Accent tokens (primary, destructive, ring) are complete colours. The neutral
+ * tokens are bare HSL channels, which browsers ignore as colours; the current
+ * translucent look, with the sky showing through every surface, depends on
+ * that. Wrapping them in hsl() makes surfaces opaque, so treat it as a redesign.
+ */
 @layer base {
   :root {
     --background: 0 0% 98%;
@@ -39,19 +47,19 @@
     --card-foreground: 240 10% 3.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
-    --primary: 226 100% 55%; 
-    --primary-foreground: 0 0% 100%;
+    --primary: hsl(210 42% 32%);
+    --primary-foreground: hsl(0 0% 100%);
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
     --muted: 240 4.8% 95.9%;
     --muted-foreground: 240 3.8% 46.1%;
     --accent: 240 4.8% 95.9%;
     --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: hsl(0 84.2% 60.2%);
+    --destructive-foreground: hsl(0 0% 98%);
     --border: 240 5.9% 90%;
     --input: 240 5.9% 90%;
-    --ring: 226 100% 55%;
+    --ring: hsl(210 42% 32%);
     --radius: 0.75rem;
   }
 
@@ -59,32 +67,30 @@
     /* Clean, premium dark mode - not deep space */
     --background: 240 10% 3.9%;
     --foreground: 0 0% 98%;
-    
+
     --card: 240 10% 5%;
     --card-foreground: 0 0% 98%;
-    
+
     --popover: 240 10% 5%;
     --popover-foreground: 0 0% 98%;
-    
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    
+
+    --primary: hsl(210 40% 66%);
+    --primary-foreground: hsl(222.2 47.4% 11.2%);
     --secondary: 240 3.7% 15.9%;
     --secondary-foreground: 0 0% 98%;
-    
+
     --muted: 240 3.7% 15.9%;
     --muted-foreground: 240 5% 64.9%;
-    
+
     --accent: 240 3.7% 15.9%;
     --accent-foreground: 0 0% 98%;
-    
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    
+
+    --destructive: hsl(0 62.8% 30.6%);
+    --destructive-foreground: hsl(0 0% 98%);
     --border: 240 3.7% 15.9%;
     --input: 240 3.7% 15.9%;
-    
-    --ring: 217.2 91.2% 59.8%;
+
+    --ring: hsl(210 40% 66%);
   }
 
   .light-mode-forced {
@@ -94,19 +100,19 @@
     --card-foreground: 240 10% 3.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
-    --primary: 226 100% 55%; 
-    --primary-foreground: 0 0% 100%;
+    --primary: hsl(210 42% 32%);
+    --primary-foreground: hsl(0 0% 100%);
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
     --muted: 240 4.8% 95.9%;
     --muted-foreground: 240 3.8% 46.1%;
     --accent: 240 4.8% 95.9%;
     --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: hsl(0 84.2% 60.2%);
+    --destructive-foreground: hsl(0 0% 98%);
     --border: 240 5.9% 90%;
     --input: 240 5.9% 90%;
-    --ring: 226 100% 55%;
+    --ring: hsl(210 42% 32%);
   }
 }
 
@@ -114,7 +120,7 @@
   .level-1 {
     background-color: var(--background);
   }
-  
+
   .level-2 {
     background-color: var(--card);
     border: 1px solid var(--border);
@@ -126,29 +132,37 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.05);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.05),
+      0 2px 4px -1px rgba(0, 0, 0, 0.03);
   }
-  
+
   .dark .level-3 {
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -1px rgba(0, 0, 0, 0.1);
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.2),
+      0 2px 4px -1px rgba(0, 0, 0, 0.1);
   }
 
   .level-3-hover {
     transition: all 0.2s ease-out;
   }
-  
+
   .level-3-hover:hover {
     border-color: rgba(255, 255, 255, 0.15);
     transform: translateY(-2px);
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    box-shadow:
+      0 10px 15px -3px rgba(0, 0, 0, 0.1),
+      0 4px 6px -2px rgba(0, 0, 0, 0.05);
   }
-  
+
   .dark .level-3-hover:hover {
     background: rgba(255, 255, 255, 0.03);
     border-color: rgba(255, 255, 255, 0.15);
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+    box-shadow:
+      0 10px 15px -3px rgba(0, 0, 0, 0.3),
+      0 4px 6px -2px rgba(0, 0, 0, 0.2);
   }
 
   .glass {
@@ -156,28 +170,36 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.05);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.05),
+      0 2px 4px -1px rgba(0, 0, 0, 0.03);
   }
-  
+
   .dark .glass {
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -1px rgba(0, 0, 0, 0.1);
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.2),
+      0 2px 4px -1px rgba(0, 0, 0, 0.1);
   }
-  
+
   .glass-card {
     background: rgba(255, 255, 255, 0.03);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.05);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.05),
+      0 2px 4px -1px rgba(0, 0, 0, 0.03);
     border-radius: var(--radius-lg);
   }
 
   .dark .glass-card {
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -1px rgba(0, 0, 0, 0.1);
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.2),
+      0 2px 4px -1px rgba(0, 0, 0, 0.1);
   }
 
   .glow-primary {
@@ -187,10 +209,10 @@
     box-shadow: 0 0 15px -5px var(--primary);
   }
   .glow-subtle {
-    box-shadow: 0 0 15px -5px rgba(0,0,0,0.1);
+    box-shadow: 0 0 15px -5px rgba(0, 0, 0, 0.1);
   }
   .dark .glow-subtle {
-    box-shadow: 0 0 15px -5px rgba(255,255,255,0.05);
+    box-shadow: 0 0 15px -5px rgba(255, 255, 255, 0.05);
   }
 }
 
@@ -200,10 +222,12 @@
   }
   body {
     @apply bg-background text-foreground antialiased selection:bg-primary/30 selection:text-primary-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
     overflow-x: hidden;
   }
-  
+
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -222,23 +246,39 @@
 
 @layer utilities {
   @keyframes cloud-drift-left {
-    0% { transform: translate3d(0%, 0, 0); }
-    100% { transform: translate3d(-66.666666%, 0, 0); }
+    0% {
+      transform: translate3d(0%, 0, 0);
+    }
+    100% {
+      transform: translate3d(-66.666666%, 0, 0);
+    }
   }
 
   @keyframes cloud-drift-right {
-    0% { transform: translate3d(-66.666666%, 0, 0); }
-    100% { transform: translate3d(0%, 0, 0); }
+    0% {
+      transform: translate3d(-66.666666%, 0, 0);
+    }
+    100% {
+      transform: translate3d(0%, 0, 0);
+    }
   }
 
   @keyframes haze-rotate {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+    0% {
+      transform: rotate(0deg);
+    }
+    100% {
+      transform: rotate(360deg);
+    }
   }
 
   @keyframes haze-rotate-reverse {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(-360deg); }
+    0% {
+      transform: rotate(0deg);
+    }
+    100% {
+      transform: rotate(-360deg);
+    }
   }
 
   .animate-cloud-left {

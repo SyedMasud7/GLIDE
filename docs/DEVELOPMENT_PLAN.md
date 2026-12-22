@@ -11,6 +11,7 @@ separate from the API contract and backend architecture documentation.
 - [x] Career-agnostic frontend readiness
 - [x] API contract
 - [x] Final frontend integration-readiness audit
+- [x] Pass 11 — frontend API integration
 
 ### Backend
 
@@ -26,6 +27,8 @@ separate from the API contract and backend architecture documentation.
 - [x] Pass 10 — organisation intelligence engine
 - [x] Environment and dependency verification
 - [x] Pass 12 — real-world intelligence foundation and source-aware fallback
+- [x] Pass 13 — backend, unit and browser tests (load testing not done)
+- [x] Pass 15 — local macOS launcher
 
 ## Current state
 
@@ -36,9 +39,12 @@ separate from the API contract and backend architecture documentation.
 - Resume ingestion: complete.
 - NLP extraction: complete.
 - Career matching, readiness, and skill-gap engine: complete.
-- Current focus: Pass 12 validation and evidence report; Pass 13 has not started.
+- ATS resume export, portfolio publishing, browser tests and project
+  documentation: complete (December 2026).
+- Next: Pass 14 deployment. Requirements are in the
+  [setup guide](SETUP_GUIDE.md#deployment-checklist).
 
-## Future stages
+## Stages
 
 ### Pass 7 — Personalized Recommendations (Complete)
 
@@ -65,18 +71,25 @@ workforce insights, future skill signals, and talent gap radar. Current
 outputs are privacy-safe anonymized reference/simulation intelligence because
 the schema does not yet contain an employee/workforce table.
 
-### Pass 11 — Frontend API Integration
+### Pass 11 — Frontend API Integration (Complete)
 
 Replace demo services with real backend APIs while preserving the current UI;
 add loading, error, and empty states plus auth/session integration.
 
-### Pass 12 — Security and Production Hardening
+### Higher-Education Support (Complete)
 
-Strengthen production secrets, rate limiting, security headers, CORS,
-upload/storage hardening, dependency auditing, logging/monitoring, and
-backups.
+College programmes, year groups, analysis by programme and year, and upload of
+group results. Goals moved into the account, free courses added, and the career
+catalogue extended with engineering careers.
 
-### Pass 12 — Real-World Intelligence (implemented)
+### Security and Production Hardening (Partly complete)
+
+Done: production settings checks, CORS, upload validation, and an npm
+dependency audit. Remaining: persistent resume
+storage, a Python dependency audit, monitoring, and a schedule for
+`scripts/backup_database.py`.
+
+### Pass 12 — Real-World Intelligence (Complete)
 
 Provider adapters, source/freshness metadata, canonical location handling,
 controlled-history forecast coverage for AI careers, official-source
@@ -84,10 +97,10 @@ certification records, deterministic backend-backed simulation, and explicit
 reference/verified labelling are documented in
 `docs/PASS_12_REAL_WORLD_INTELLIGENCE_REPORT.md`.
 
-### Pass 13 — Testing and Performance
+### Pass 13 — Testing and Performance (Testing complete)
 
-Add unit, integration, and end-to-end coverage; performance and failure
-handling checks; and caching only where justified.
+Unit, integration, and end-to-end coverage are described in the
+[testing guide](TESTING_GUIDE.md). Load and performance testing remain.
 
 ### Pass 14 — Free Deployment
 
@@ -100,10 +113,10 @@ availability. Free-tier quotas, cold starts, and other limits must be
 respected, and the system should degrade gracefully when external limits are
 reached.
 
-### Pass 15 — Final One-Click Local Launcher
+### Pass 15 — One-Click Local Launcher (Complete)
 
-Optionally provide a local development/demo launcher that starts required
-local services and opens GLIDE automatically.
+`scripts/launch_glide.sh` and `scripts/stop_glide.sh` start and stop the local
+services on macOS.
 
 ### Pass 16 — Final Public Release
 

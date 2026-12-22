@@ -3,6 +3,8 @@
 from uuid import uuid4
 
 import pytest
+from alembic.script import ScriptDirectory
+from database import BACKEND_ROOT
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -49,6 +51,7 @@ def test_all_domain_models_are_registered() -> None:
         "career_skill_requirements",
         "skill_gaps",
         "portfolio_projects",
+        "portfolios",
         "learning_items",
         "recommendations",
         "locations",
@@ -82,9 +85,7 @@ def test_individual_relationships_persist(db_session: Session) -> None:
     db_session.add_all([profile, requirement])
     db_session.flush()
 
-    loaded_profile = db_session.scalar(
-        select(IndividualProfile).where(IndividualProfile.id == profile.id)
-    )
+    loaded_profile = db_session.scalar(select(IndividualProfile).where(IndividualProfile.id == profile.id))
 
     assert loaded_profile is not None
     assert loaded_profile.account.id == account.id
@@ -110,20 +111,28 @@ def test_individual_and_organisation_ownership_are_separate(db_session: Session)
     db_session.flush()
 
     assert individual_profile.account_id != organisation_profile.account_id
-    assert db_session.scalar(
-        select(IndividualProfile).where(IndividualProfile.account_id == organisation_account.id)
-    ) is None
-    assert db_session.scalar(
-        select(OrganisationProfile).where(OrganisationProfile.account_id == individual_account.id)
-    ) is None
+    assert (
+        db_session.scalar(
+            select(IndividualProfile).where(IndividualProfile.account_id == organisation_account.id)
+        )
+        is None
+    )
+    assert (
+        db_session.scalar(
+            select(OrganisationProfile).where(OrganisationProfile.account_id == individual_account.id)
+        )
+        is None
+    )
 
 
 def test_account_email_unique_constraint_is_enforced(db_session: Session) -> None:
     email = f"duplicate-{uuid4().hex}@example.test"
-    db_session.add_all([
-        IndividualAccount(email=email),
-        IndividualAccount(email=email),
-    ])
+    db_session.add_all(
+        [
+            IndividualAccount(email=email),
+            IndividualAccount(email=email),
+        ]
+    )
 
     with pytest.raises(IntegrityError):
         db_session.flush()
@@ -134,4 +143,4 @@ def test_account_email_unique_constraint_is_enforced(db_session: Session) -> Non
 def test_database_is_at_expected_migration_revision(db_session: Session) -> None:
     revision = db_session.scalar(text("SELECT version_num FROM alembic_version"))
 
-    assert revision == "d4b8e2f31a70"
+    assert revision == ScriptDirectory(str(BACKEND_ROOT / "migrations")).get_current_head()

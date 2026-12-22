@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import spacy
+from spacy.language import Language
 from spacy.matcher import PhraseMatcher
 from spacy.tokens import Doc
 
@@ -79,7 +80,7 @@ def taxonomy() -> tuple[SkillDefinition, ...]:
         _definition("Docker", "Technology"),
         _definition("Cybersecurity", "Technology", "cyber security", "information security"),
         _definition("Accounting", "Accounting"),
-        _definition("Financial Analysis", "Finance", "financial modelling", "financial modeling"),
+        _definition("Financial Analysis", "Finance"),
         _definition("Budgeting", "Finance"),
         _definition("Auditing", "Accounting"),
         _definition("Marketing", "Marketing"),
@@ -104,6 +105,7 @@ def taxonomy() -> tuple[SkillDefinition, ...]:
         _definition("Graphic Design", "Design"),
         _definition("Adobe Creative Suite", "Design", "adobe creative cloud"),
         _definition("Research Methods", "Research"),
+        _definition("Communication", "Communication", "communication skills"),
         _definition("Technical Writing", "Communication"),
         _definition("Public Speaking", "Communication"),
         _definition("Team Leadership", "Management", "leadership"),
@@ -118,17 +120,179 @@ def taxonomy() -> tuple[SkillDefinition, ...]:
         _definition("Experimental Design", "Research"),
         _definition("Problem Solving", "Management", "problem-solving"),
         _definition("Data Entry", "Other"),
+        _definition("HTML", "Technology", "html5"),
+        _definition("CSS", "Technology", "css3"),
+        _definition("REST APIs", "Technology", "rest api", "restful api", "restful apis", "api development"),
+        _definition("Kubernetes", "Technology", "k8s"),
+        _definition("Linux", "Technology", "ubuntu"),
+        _definition("PyTorch", "Data & Analytics", "torch"),
+        _definition("TensorFlow", "Data & Analytics", "keras"),
+        _definition("scikit-learn", "Data & Analytics", "sklearn"),
+        _definition("Pandas", "Data & Analytics"),
+        _definition("NumPy", "Data & Analytics"),
+        _definition("Embedded C", "Engineering", "embedded systems", "embedded programming"),
+        _definition("Microcontrollers", "Engineering", "microcontroller", "arduino", "stm32"),
+        _definition("Circuit Design", "Engineering", "circuit analysis"),
+        _definition("PCB Design", "Engineering", "pcb layout"),
+        _definition("Digital Electronics", "Engineering", "digital logic", "digital design"),
+        _definition("Verilog", "Engineering", "systemverilog"),
+        _definition("VLSI Design", "Engineering", "vlsi"),
+        _definition("MATLAB", "Engineering", "simulink"),
+        _definition("Power Systems", "Engineering", "power system"),
+        _definition("Power Electronics", "Engineering"),
+        _definition("SolidWorks", "Engineering", "solid works"),
+        _definition("Finite Element Analysis", "Engineering", "fea", "ansys"),
+        _definition("Manufacturing Processes", "Engineering", "manufacturing process"),
+        _definition("Quality Control", "Engineering", "quality assurance"),
+        _definition("Thermodynamics", "Engineering"),
+        _definition("Structural Analysis", "Engineering", "staad pro", "staad.pro", "etabs"),
+        _definition("AutoCAD", "Engineering", "auto cad"),
+        _definition("Construction Materials", "Engineering"),
+        _definition("Aerodynamics", "Engineering"),
+        _definition("Aircraft Structures", "Engineering", "aircraft structure"),
+        _definition("Flight Mechanics", "Engineering", "flight dynamics"),
+        _definition("Networking", "Technology", "computer networks", "computer networking", "tcp ip", "ccna"),
+        _definition("CI/CD", "Technology", "continuous integration", "jenkins", "github actions"),
+        _definition("Software Testing", "Technology", "manual testing", "test automation", "selenium"),
+        _definition(
+            "Mobile App Development",
+            "Technology",
+            "android development",
+            "ios development",
+            "app development",
+        ),
+        _definition("Kotlin", "Technology"),
+        _definition("Flutter", "Technology"),
+        _definition("Construction Management", "Engineering", "site supervision", "site management"),
+        _definition(
+            "Quantity Surveying",
+            "Engineering",
+            "quantity estimation",
+            "bill of quantities",
+            "estimation and costing",
+        ),
+        _definition("Surveying", "Engineering", "land surveying", "total station"),
+        _definition(
+            "BIM", "Engineering", "revit", "building information modelling", "building information modeling"
+        ),
+        _definition("Geotechnical Engineering", "Engineering", "soil mechanics", "foundation engineering"),
+        _definition(
+            "Transportation Planning",
+            "Engineering",
+            "transportation engineering",
+            "traffic engineering",
+            "highway engineering",
+        ),
+        _definition("Environmental Engineering", "Engineering"),
+        _definition("Water Treatment", "Engineering", "wastewater treatment", "waste water treatment"),
+        _definition("Chemical Engineering", "Engineering"),
+        _definition("Process Design", "Engineering", "aspen plus", "aspen hysys", "process simulation"),
+        _definition("Automotive Engineering", "Engineering", "automobile engineering"),
+        _definition("Robotics", "Engineering", "robot operating system"),
+        _definition("Control Systems", "Engineering", "control engineering", "plc programming", "scada"),
+        _definition("Industrial Engineering", "Engineering"),
+        _definition("Lean Manufacturing", "Engineering", "lean production", "5s", "kaizen"),
+        _definition("Six Sigma", "Engineering", "dmaic"),
+        _definition("Biomedical Engineering", "Engineering", "biomedical instrumentation"),
+        _definition("Medical Devices", "Engineering", "medical device"),
+        _definition("Renewable Energy", "Engineering", "solar energy", "wind energy", "solar pv"),
+        _definition(
+            "Health and Safety", "Engineering", "occupational safety", "workplace safety", "industrial safety"
+        ),
+        _definition("Taxation", "Accounting", "income tax", "gst", "goods and services tax"),
+        _definition("Cost Accounting", "Accounting", "costing"),
+        _definition("Tally", "Accounting", "tally erp", "tally prime", "tallyprime"),
+        _definition("Financial Modelling", "Finance", "financial modeling"),
+        _definition("Investment Analysis", "Finance", "equity research", "portfolio management", "valuation"),
+        _definition("Risk Management", "Finance", "risk assessment"),
+        _definition("Banking", "Finance", "retail banking"),
+        _definition("Brand Management", "Marketing", "branding"),
+        _definition("Market Research", "Marketing", "consumer research"),
+        _definition("SEO", "Marketing", "search engine optimisation", "search engine optimization"),
+        _definition("Social Media Marketing", "Marketing", "social media management"),
+        _definition("Public Relations", "Marketing", "media relations"),
+        _definition("Business Development", "Sales", "lead generation"),
+        _definition("Customer Service", "Sales", "customer support", "guest relations"),
+        _definition(
+            "Training and Development", "Human Resources", "learning and development", "employee training"
+        ),
+        _definition("Employee Relations", "Human Resources", "employee engagement", "industrial relations"),
+        _definition("Business Analysis", "Management", "requirements gathering", "requirement gathering"),
+        _definition("Strategic Planning", "Management", "business strategy", "strategic management"),
+        _definition("Product Management", "Management"),
+        _definition("Agile", "Management", "scrum", "kanban"),
+        _definition("Stakeholder Management", "Management", "stakeholder engagement"),
+        _definition("Logistics", "Operations", "warehousing"),
+        _definition("Procurement", "Operations", "purchasing", "vendor management"),
+        _definition("Inventory Management", "Operations", "inventory control", "stock control"),
+        _definition("Event Planning", "Operations", "event management", "event coordination"),
+        _definition("Architectural Design", "Design", "architectural drawing", "architectural drafting"),
+        _definition("Interior Design", "Design", "space planning"),
+        _definition("Fashion Design", "Design", "garment construction", "pattern making"),
+        _definition("Animation", "Design", "motion graphics", "2d animation", "3d animation"),
+        _definition("3D Modelling", "Design", "3d modeling", "blender", "sketchup", "3ds max"),
+        _definition("Typography", "Design"),
+        _definition("Pharmacology", "Healthcare"),
+        _definition("Dispensing", "Healthcare", "medication dispensing", "dispensing of medicines"),
+        _definition("Physiotherapy", "Healthcare", "physical therapy", "exercise therapy"),
+        _definition("Anatomy", "Healthcare", "human anatomy"),
+        _definition(
+            "Laboratory Techniques", "Healthcare", "lab techniques", "laboratory testing", "sample analysis"
+        ),
+        _definition("Nutrition", "Healthcare", "dietetics", "diet planning"),
+        _definition("Counselling", "Healthcare", "counseling", "psychotherapy"),
+        _definition("Public Health", "Healthcare", "community health", "epidemiology"),
+        _definition("Social Work", "Healthcare", "community outreach"),
+        _definition("Instructional Design", "Education", "e learning design", "course design"),
+        _definition("Assessment Design", "Education", "student assessment", "rubric design"),
+        _definition("Mentoring", "Education", "tutoring"),
+        _definition("Biology", "Research"),
+        _definition("Microbiology", "Research"),
+        _definition("Biotechnology", "Research", "molecular biology", "pcr"),
+        _definition("Chemistry", "Research", "organic chemistry"),
+        _definition("Analytical Chemistry", "Research", "hplc", "chromatography", "spectroscopy"),
+        _definition("Economics", "Research", "econometrics"),
+        _definition("Policy Analysis", "Research", "public policy"),
+        _definition("GIS", "Research", "arcgis", "qgis", "geographic information systems"),
+        _definition("Legal Research", "Law", "case law research"),
+        _definition("Legal Drafting", "Law", "drafting contracts", "contract drafting"),
+        _definition("Contract Law", "Law", "contract management"),
+        _definition("Regulatory Compliance", "Law", "compliance management", "regulatory affairs"),
+        _definition("Journalism", "Media", "news writing", "news reporting"),
+        _definition("Copywriting", "Media", "content writing", "copy writing"),
+        _definition("Editing", "Media", "copy editing", "proofreading"),
+        _definition("Video Editing", "Media", "premiere pro", "final cut pro", "davinci resolve"),
+        _definition("Photography", "Media"),
+        _definition("Hospitality Management", "Hospitality", "hotel management", "front office operations"),
+        _definition("Food Safety", "Hospitality", "haccp", "food hygiene"),
+        _definition("Travel Planning", "Hospitality", "itinerary planning", "tour planning"),
+        _definition("Agronomy", "Agriculture", "crop management", "crop production"),
+        _definition("Soil Science", "Agriculture", "soil testing"),
+        _definition("Food Processing", "Agriculture", "food preservation"),
+        _definition(
+            "Environmental Assessment",
+            "Agriculture",
+            "environmental impact assessment",
+            "environmental monitoring",
+        ),
     )
 
 
 @lru_cache(maxsize=1)
+def _tokenizer() -> Language:
+    """Building it takes far longer than using it, so it is built once."""
+
+    return spacy.blank("en")
+
+
+@lru_cache(maxsize=1)
 def _matcher() -> tuple[PhraseMatcher, dict[int, SkillDefinition]]:
-    nlp = spacy.blank("en")
+    nlp = _tokenizer()
     matcher = PhraseMatcher(nlp.vocab, attr="LOWER")
     definitions_by_id: dict[int, SkillDefinition] = {}
     for item in taxonomy():
         aliases = (item.canonical,) + item.aliases
-        patterns = [nlp.make_doc(alias) for alias in aliases]
+        patterns = [nlp.make_doc(matching_text(alias)) for alias in aliases]
         match_id = nlp.vocab.strings.add(item.canonical)
         matcher.add(item.canonical, patterns)
         definitions_by_id[match_id] = item
@@ -144,9 +308,7 @@ def extract_skills(text: str, sections: dict[str, str] | None = None) -> list[Ex
 
     if not text.strip():
         return []
-    nlp = spacy.blank("en")
-    prepared = matching_text(text)
-    doc: Doc = nlp(prepared)
+    doc: Doc = _tokenizer()(matching_text(text))
     matcher, definitions_by_id = _matcher()
     section_text = matching_text((sections or {}).get("skills", ""))
     results: dict[str, ExtractedSkill] = {}
@@ -155,8 +317,13 @@ def extract_skills(text: str, sections: dict[str, str] | None = None) -> list[Ex
         if item is None:
             continue
         evidence = doc[start:end].text
+        # "Communication" is also part of course and department names.
+        if evidence == "communication" and evidence not in section_text:
+            continue
         confidence = 0.76
-        if matching_text(item.canonical) in section_text or any(alias in section_text for alias in _canonical_aliases(item)):
+        if matching_text(item.canonical) in section_text or any(
+            alias in section_text for alias in _canonical_aliases(item)
+        ):
             confidence += 0.12
         if normalized_key(evidence) == normalized_key(item.canonical):
             confidence += 0.06
@@ -168,4 +335,6 @@ def extract_skills(text: str, sections: dict[str, str] | None = None) -> list[Ex
 
 
 def skill_slug(name: str) -> str:
-    return slugify(name)
+    """Slug that keeps names such as C, C++ and C# apart."""
+
+    return slugify(name.replace("+", "p").replace("#", " sharp"))

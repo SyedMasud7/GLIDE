@@ -2,7 +2,10 @@
 
 from dataclasses import dataclass
 
-from app.services.recommendations.recommendation_engine import RecommendationContext, generate_recommendation_set
+from app.services.recommendations.recommendation_engine import (
+    RecommendationContext,
+    generate_recommendation_set,
+)
 
 
 @dataclass(frozen=True)
@@ -25,9 +28,7 @@ def build_pathway(context: RecommendationContext) -> list[PathwayStage]:
     learning = [item.title for item in recommendations.learning]
     projects = [item.title for item in recommendations.projects]
     certifications = [item.title for item in recommendations.certifications]
-    foundational_open = any(
-        gap.priority == "critical" and gap.current_level is None for gap in context.gaps
-    )
+    foundational_open = any(gap.priority == "critical" and gap.current_level is None for gap in context.gaps)
     intermediate_open = any(
         gap.priority in {"critical", "high"} and gap.current_level is None for gap in context.gaps
     )
@@ -52,7 +53,8 @@ def build_pathway(context: RecommendationContext) -> list[PathwayStage]:
             title="Near-term",
             objectives=["Close the highest-priority gaps before taking on larger pathway work."],
             target_skills=gap_skills[:3],
-            milestones=[f"Address {skill}." for skill in gap_skills[:3]] or ["Confirm the target and refresh evidence."],
+            milestones=[f"Address {skill}." for skill in gap_skills[:3]]
+            or ["Confirm the target and refresh evidence."],
             recommended_learning=learning[:3],
             recommended_projects=[],
             recommended_certifications=[],
@@ -91,12 +93,18 @@ def build_pathway(context: RecommendationContext) -> list[PathwayStage]:
         PathwayStage(
             key="career_ready",
             title="Career Ready",
-            objectives=[f"Review readiness for the {context.career.name} target and identify remaining blockers."],
+            objectives=[
+                f"Review readiness for the {context.career.name} target and identify remaining blockers."
+            ],
             target_skills=[],
-            milestones=["Re-run the profile-based readiness assessment after completing evidence-building actions."],
+            milestones=[
+                "Re-run the profile-based readiness assessment after completing evidence-building actions."
+            ],
             recommended_learning=[],
             recommended_projects=[],
             recommended_certifications=[],
-            completion_signals=["No critical blockers remain and the profile contains recent, relevant evidence."],
+            completion_signals=[
+                "No critical blockers remain and the profile contains recent, relevant evidence."
+            ],
         ),
     ]

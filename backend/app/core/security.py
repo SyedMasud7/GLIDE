@@ -1,6 +1,6 @@
 """Password hashing and signed access-token helpers."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 from uuid import UUID
 
@@ -52,7 +52,7 @@ def create_access_token(
     """Create a short-lived token tied to one account and token version."""
 
     settings = get_settings()
-    issued_at = datetime.now(timezone.utc)
+    issued_at = datetime.now(UTC)
     expires_at = issued_at + timedelta(minutes=settings.access_token_expire_minutes)
     payload: dict[str, Any] = {
         "sub": str(subject),

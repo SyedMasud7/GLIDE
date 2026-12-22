@@ -1,8 +1,7 @@
 """Controlled local reference data for Pass 7 recommendations.
 
-These entries are product reference/demo data, not verified external course or
-certification claims. They are deliberately kept in code until a reviewed,
-versioned catalog source is introduced.
+Learning plans and project ideas written for GLIDE. Courses and certifications come
+from their own catalogues.
 """
 
 from __future__ import annotations
@@ -16,16 +15,6 @@ class LearningReference:
     description: str
     stage: str
     difficulty: str
-    estimated_hours: int
-
-
-@dataclass(frozen=True)
-class CertificationReference:
-    name: str
-    provider: str
-    level: str
-    skills: tuple[str, ...]
-    career_slugs: tuple[str, ...]
     estimated_hours: int
 
 
@@ -48,6 +37,8 @@ def _learning(skill: str, stage: str, difficulty: str, hours: int) -> LearningRe
     )
 
 
+DEFAULT_LEARNING_HOURS = 20
+
 LEARNING_REFERENCES: dict[str, LearningReference] = {
     "Python": _learning("Python", "Core Skills", "intermediate", 24),
     "SQL": _learning("SQL", "Foundation", "beginner", 18),
@@ -66,7 +57,9 @@ LEARNING_REFERENCES: dict[str, LearningReference] = {
     "Digital Marketing": _learning("Digital Marketing", "Core Skills", "intermediate", 22),
     "Content Strategy": _learning("Content Strategy", "Applied Skills", "intermediate", 18),
     "Sales": _learning("Sales", "Core Skills", "intermediate", 20),
-    "Customer Relationship Management": _learning("Customer Relationship Management", "Applied Skills", "intermediate", 16),
+    "Customer Relationship Management": _learning(
+        "Customer Relationship Management", "Applied Skills", "intermediate", 16
+    ),
     "Recruiting": _learning("Recruiting", "Core Skills", "intermediate", 18),
     "Human Resources": _learning("Human Resources", "Foundation", "beginner", 20),
     "People Operations": _learning("People Operations", "Applied Skills", "intermediate", 18),
@@ -96,109 +89,179 @@ LEARNING_REFERENCES: dict[str, LearningReference] = {
 }
 
 
-CERTIFICATION_REFERENCES = (
-    CertificationReference(
-        "GLIDE Data Foundations Certificate",
-        "GLIDE reference catalog",
-        "foundation",
-        ("SQL", "Data Analysis", "Statistics"),
-        ("data-analyst", "research-assistant"),
-        30,
-    ),
-    CertificationReference(
-        "GLIDE Financial Analysis Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Financial Analysis", "Excel", "Budgeting"),
-        ("financial-analyst", "accountant"),
-        32,
-    ),
-    CertificationReference(
-        "GLIDE Digital Marketing Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Digital Marketing", "Content Strategy", "Data Analysis"),
-        ("marketing-specialist", "sales-operations-analyst"),
-        28,
-    ),
-    CertificationReference(
-        "GLIDE People Operations Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Human Resources", "Recruiting", "People Operations"),
-        ("hr-specialist",),
-        26,
-    ),
-    CertificationReference(
-        "GLIDE Engineering Project Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Project Management", "Problem Solving", "Communication"),
-        ("mechanical-engineer", "civil-engineer", "electrical-engineer"),
-        26,
-    ),
-    CertificationReference(
-        "GLIDE Product Design Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("UX Design", "User Research", "Figma"),
-        ("ux-designer", "graphic-designer"),
-        28,
-    ),
-    CertificationReference(
-        "GLIDE Healthcare Administration Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Healthcare Administration", "Clinical Documentation", "Communication"),
-        ("registered-nurse",),
-        24,
-    ),
-    CertificationReference(
-        "GLIDE Learning Practice Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Teaching", "Curriculum Development", "Classroom Management"),
-        ("teacher",),
-        26,
-    ),
-    CertificationReference(
-        "GLIDE Operations Certificate",
-        "GLIDE reference catalog",
-        "professional",
-        ("Operations Management", "Project Management", "Supply Chain"),
-        ("operations-coordinator", "project-manager"),
-        30,
-    ),
-)
-
-
 PROJECT_REFERENCES: dict[str, ProjectReference] = {
-    "Python": ProjectReference("Build an automated data workflow", "Create a small, documented workflow that transforms input data into a useful output.", "A reproducible workflow with tests and an explanation of design choices.", "intermediate", ("Python", "Git")),
-    "SQL": ProjectReference("Build a decision-ready reporting dataset", "Design queries and a small reporting dataset around a clear business question.", "A query-backed report with documented assumptions and validation checks.", "beginner", ("SQL", "Data Analysis")),
-    "Data Analysis": ProjectReference("Investigate a domain decision with data", "Frame a question, analyze a bounded dataset, and communicate evidence-based findings.", "A concise analysis with reproducible steps, findings, and limitations.", "intermediate", ("Data Analysis", "Statistics", "Communication")),
-    "Financial Analysis": ProjectReference("Create a financial planning case", "Build a transparent planning case using assumptions, scenarios, and a decision summary.", "A reviewable model showing assumptions, scenarios, and recommendations.", "intermediate", ("Financial Analysis", "Excel", "Budgeting")),
-    "Accounting": ProjectReference("Document a monthly close control workflow", "Map a small accounting workflow and identify controls, exceptions, and evidence.", "A process map and control checklist for a realistic accounting scenario.", "intermediate", ("Accounting", "Auditing")),
-    "Digital Marketing": ProjectReference("Measure a multi-channel campaign", "Plan a bounded campaign measurement approach with audience, content, and outcome signals.", "A campaign brief and measurement dashboard specification.", "intermediate", ("Digital Marketing", "Content Strategy", "Data Analysis")),
-    "Recruiting": ProjectReference("Design a structured hiring workflow", "Create a fair, evidence-based workflow for a defined recruiting scenario.", "A workflow, evaluation rubric, and candidate communication plan.", "intermediate", ("Recruiting", "Human Resources", "Communication")),
-    "Mechanical Engineering": ProjectReference("Develop a mechanical design review", "Document a bounded mechanical design problem, constraints, alternatives, and test plan.", "A design review package with assumptions and validation criteria.", "advanced", ("Mechanical Engineering", "CAD", "Problem Solving")),
-    "CAD": ProjectReference("Produce a constrained CAD concept", "Create a concept that demonstrates dimensions, constraints, and iteration notes.", "A reviewable CAD concept and design rationale.", "intermediate", ("CAD", "Mechanical Engineering")),
-    "UX Design": ProjectReference("Run a user-centered redesign study", "Investigate a user problem, prototype alternatives, and connect decisions to evidence.", "A research summary, prototype, and usability findings.", "intermediate", ("UX Design", "User Research", "Figma")),
-    "Patient Care": ProjectReference("Improve a patient-care documentation flow", "Map a safe, bounded care scenario and communicate the documentation and handoff needs.", "A process improvement proposal with safety and communication considerations.", "advanced", ("Patient Care", "Clinical Documentation")),
-    "Teaching": ProjectReference("Design an evidence-informed learning unit", "Create a learning unit with objectives, activities, assessment, and reflection.", "A complete unit plan with measurable learning outcomes.", "intermediate", ("Teaching", "Curriculum Development", "Classroom Management")),
-    "Research Methods": ProjectReference("Plan a reproducible research study", "Define a focused question, method, evidence plan, and limitations.", "A study protocol with analysis and reproducibility notes.", "advanced", ("Research Methods", "Experimental Design", "Technical Writing")),
-    "Operations Management": ProjectReference("Map and improve an operating process", "Analyze a process, identify constraints, and propose measurable improvements.", "A process map, improvement plan, and success measures.", "intermediate", ("Operations Management", "Project Management")),
-    "Project Management": ProjectReference("Deliver a cross-functional project plan", "Plan a bounded project with milestones, risks, dependencies, and communication.", "A delivery-ready plan with milestone and risk evidence.", "intermediate", ("Project Management", "Communication", "Team Leadership")),
+    "Problem Solving": ProjectReference(
+        "Solve a real problem from your field",
+        "Pick a problem you have seen in study, work or your community. Compare solutions and test the best one.",
+        "A short report with the problem, the options, your choice and the result.",
+        "intermediate",
+        ("Problem Solving",),
+    ),
+    "Python": ProjectReference(
+        "Build an automated data workflow",
+        "Create a small, documented workflow that transforms input data into a useful output.",
+        "A reproducible workflow with tests and an explanation of design choices.",
+        "intermediate",
+        ("Python", "Git"),
+    ),
+    "SQL": ProjectReference(
+        "Build a decision-ready reporting dataset",
+        "Design queries and a small reporting dataset around a clear business question.",
+        "A query-backed report with documented assumptions and validation checks.",
+        "beginner",
+        ("SQL", "Data Analysis"),
+    ),
+    "Data Analysis": ProjectReference(
+        "Investigate a domain decision with data",
+        "Frame a question, analyze a bounded dataset, and communicate evidence-based findings.",
+        "A concise analysis with reproducible steps, findings, and limitations.",
+        "intermediate",
+        ("Data Analysis", "Statistics", "Communication"),
+    ),
+    "Financial Analysis": ProjectReference(
+        "Create a financial planning case",
+        "Build a transparent planning case using assumptions, scenarios, and a decision summary.",
+        "A reviewable model showing assumptions, scenarios, and recommendations.",
+        "intermediate",
+        ("Financial Analysis", "Excel", "Budgeting"),
+    ),
+    "Accounting": ProjectReference(
+        "Document a monthly close control workflow",
+        "Map a small accounting workflow and identify controls, exceptions, and evidence.",
+        "A process map and control checklist for a realistic accounting scenario.",
+        "intermediate",
+        ("Accounting", "Auditing"),
+    ),
+    "Digital Marketing": ProjectReference(
+        "Measure a multi-channel campaign",
+        "Plan a bounded campaign measurement approach with audience, content, and outcome signals.",
+        "A campaign brief and measurement dashboard specification.",
+        "intermediate",
+        ("Digital Marketing", "Content Strategy", "Data Analysis"),
+    ),
+    "Recruiting": ProjectReference(
+        "Design a structured hiring workflow",
+        "Create a fair, evidence-based workflow for a defined recruiting scenario.",
+        "A workflow, evaluation rubric, and candidate communication plan.",
+        "intermediate",
+        ("Recruiting", "Human Resources", "Communication"),
+    ),
+    "Mechanical Engineering": ProjectReference(
+        "Develop a mechanical design review",
+        "Document a bounded mechanical design problem, constraints, alternatives, and test plan.",
+        "A design review package with assumptions and validation criteria.",
+        "advanced",
+        ("Mechanical Engineering", "CAD", "Problem Solving"),
+    ),
+    "CAD": ProjectReference(
+        "Produce a constrained CAD concept",
+        "Create a concept that demonstrates dimensions, constraints, and iteration notes.",
+        "A reviewable CAD concept and design rationale.",
+        "intermediate",
+        ("CAD",),
+    ),
+    "UX Design": ProjectReference(
+        "Run a user-centered redesign study",
+        "Investigate a user problem, prototype alternatives, and connect decisions to evidence.",
+        "A research summary, prototype, and usability findings.",
+        "intermediate",
+        ("UX Design", "User Research", "Figma"),
+    ),
+    "Patient Care": ProjectReference(
+        "Improve a patient-care documentation flow",
+        "Map a safe, bounded care scenario and communicate the documentation and handoff needs.",
+        "A process improvement proposal with safety and communication considerations.",
+        "advanced",
+        ("Patient Care", "Clinical Documentation"),
+    ),
+    "Teaching": ProjectReference(
+        "Design an evidence-informed learning unit",
+        "Create a learning unit with objectives, activities, assessment, and reflection.",
+        "A complete unit plan with measurable learning outcomes.",
+        "intermediate",
+        ("Teaching", "Curriculum Development", "Classroom Management"),
+    ),
+    "Research Methods": ProjectReference(
+        "Plan a reproducible research study",
+        "Define a focused question, method, evidence plan, and limitations.",
+        "A study protocol with analysis and reproducibility notes.",
+        "advanced",
+        ("Research Methods", "Experimental Design", "Technical Writing"),
+    ),
+    "Operations Management": ProjectReference(
+        "Map and improve an operating process",
+        "Analyze a process, identify constraints, and propose measurable improvements.",
+        "A process map, improvement plan, and success measures.",
+        "intermediate",
+        ("Operations Management", "Project Management"),
+    ),
+    "Project Management": ProjectReference(
+        "Deliver a cross-functional project plan",
+        "Plan a bounded project with milestones, risks, dependencies, and communication.",
+        "A delivery-ready plan with milestone and risk evidence.",
+        "intermediate",
+        ("Project Management", "Communication", "Team Leadership"),
+    ),
+}
+
+
+def _field_project(title: str, description: str, outcome: str) -> ProjectReference:
+    return ProjectReference(title, description, outcome, "intermediate", ())
+
+
+FIELD_PROJECTS = {
+    "Engineering": _field_project(
+        "Prepare an engineering design study",
+        "Choose a small, realistic problem in your branch. Compare options and support your choice with calculations or drawings.",
+        "A design report with assumptions, calculations or drawings, and limits.",
+    ),
+    "Law": _field_project(
+        "Write a legal research memo",
+        "Take a public judgment or a made-up case. Explain the question, the rules and your reasoning.",
+        "A clear memo with sources and a short conclusion.",
+    ),
+    "Media": _field_project(
+        "Publish a small media portfolio",
+        "Produce three pieces on one topic for a chosen audience and note how you checked your facts.",
+        "Three finished pieces with a short note on sources and editing.",
+    ),
+    "Hospitality": _field_project(
+        "Plan a guest experience from start to finish",
+        "Plan a small event, stay or trip with a budget, schedule and safety checks.",
+        "A plan with costs, a timeline and a way to collect feedback.",
+    ),
+    "Agriculture": _field_project(
+        "Carry out a small field or product study",
+        "Compare two growing, food or environmental options using public data or your own observations.",
+        "A short report with method, results and limits.",
+    ),
+    "Sales": _field_project(
+        "Prepare a sales plan for a real product",
+        "Describe the customers, the offer and how you would handle common objections.",
+        "A one-page plan with target customers and measures of success.",
+    ),
 }
 
 
 CATEGORY_PROJECT_REFERENCES: dict[str, ProjectReference] = {
-    "Technology": ProjectReference("Build an applied technology solution", "Create a small solution that demonstrates the target technology skill in context.", "A documented working solution with tests or validation notes.", "intermediate", ()),
-    "Data & Analytics": ProjectReference("Answer a practical question with evidence", "Use a bounded dataset or model to answer a domain question and explain limitations.", "A reproducible analysis with findings and limitations.", "intermediate", ()),
+    "Technology": ProjectReference(
+        "Build an applied technology solution",
+        "Create a small solution that demonstrates the target technology skill in context.",
+        "A documented working solution with tests or validation notes.",
+        "intermediate",
+        (),
+    ),
+    "Data & Analytics": ProjectReference(
+        "Answer a practical question with evidence",
+        "Use a bounded dataset or model to answer a domain question and explain limitations.",
+        "A reproducible analysis with findings and limitations.",
+        "intermediate",
+        (),
+    ),
     "Finance": PROJECT_REFERENCES["Financial Analysis"],
     "Accounting": PROJECT_REFERENCES["Accounting"],
     "Marketing": PROJECT_REFERENCES["Digital Marketing"],
     "Human Resources": PROJECT_REFERENCES["Recruiting"],
-    "Engineering": PROJECT_REFERENCES["Mechanical Engineering"],
     "Design": PROJECT_REFERENCES["UX Design"],
     "Healthcare": PROJECT_REFERENCES["Patient Care"],
     "Education": PROJECT_REFERENCES["Teaching"],
@@ -206,4 +269,5 @@ CATEGORY_PROJECT_REFERENCES: dict[str, ProjectReference] = {
     "Management": PROJECT_REFERENCES["Project Management"],
     "Operations": PROJECT_REFERENCES["Operations Management"],
     "Communication": PROJECT_REFERENCES["Project Management"],
+    **FIELD_PROJECTS,
 }

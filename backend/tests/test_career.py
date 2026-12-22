@@ -1,7 +1,6 @@
 """PostgreSQL-backed career matching, readiness, and skill-gap tests."""
 
-from uuid import uuid4
-
+import pytest
 from tests.support import TestClient
 from sqlalchemy import select
 
@@ -56,16 +55,44 @@ def test_recommendations_are_multi_domain_and_profile_specific(auth_fixture) -> 
     individual_a = auth_fixture["individual_a"]
     individual_b = auth_fixture["individual_b"]
     with SessionLocal() as db:
-        profile_a = db.scalar(select(IndividualProfile).where(IndividualProfile.account_id == individual_a["user"]["id"]))
-        profile_b = db.scalar(select(IndividualProfile).where(IndividualProfile.account_id == individual_b["user"]["id"]))
+        profile_a = db.scalar(
+            select(IndividualProfile).where(IndividualProfile.account_id == individual_a["user"]["id"])
+        )
+        profile_b = db.scalar(
+            select(IndividualProfile).where(IndividualProfile.account_id == individual_b["user"]["id"])
+        )
         profile_a.interests = ["mechanical systems", "engineering"]
         profile_b.interests = ["accounting", "finance"]
-        db.add_all([
-            Education(profile_id=profile_a.id, institution="Engineering University", degree="B.E.", field_of_study="Mechanical Engineering"),
-            Education(profile_id=profile_b.id, institution="Commerce College", degree="B.Com", field_of_study="Accounting"),
-        ])
-        _add_skills(db, profile_a.id, [("Mechanical Engineering", "proficient"), ("CAD", "proficient"), ("Problem Solving", "advanced")])
-        _add_skills(db, profile_b.id, [("Accounting", "advanced"), ("Excel", "proficient"), ("Auditing", "proficient")])
+        db.add_all(
+            [
+                Education(
+                    profile_id=profile_a.id,
+                    institution="Engineering University",
+                    degree="B.E.",
+                    field_of_study="Mechanical Engineering",
+                ),
+                Education(
+                    profile_id=profile_b.id,
+                    institution="Commerce College",
+                    degree="B.Com",
+                    field_of_study="Accounting",
+                ),
+            ]
+        )
+        _add_skills(
+            db,
+            profile_a.id,
+            [
+                ("Mechanical Engineering", "proficient"),
+                ("CAD", "proficient"),
+                ("Problem Solving", "advanced"),
+            ],
+        )
+        _add_skills(
+            db,
+            profile_b.id,
+            [("Accounting", "advanced"), ("Excel", "proficient"), ("Auditing", "proficient")],
+        )
         db.commit()
 
     first = client.get("/api/v1/career/recommendations", headers=_headers(individual_a))
@@ -169,7 +196,9 @@ def test_skill_gaps_and_readiness_are_deterministic_and_explainable(auth_fixture
     client: TestClient = auth_fixture["client"]
     individual = auth_fixture["individual_a"]
     with SessionLocal() as db:
-        profile = db.scalar(select(IndividualProfile).where(IndividualProfile.account_id == individual["user"]["id"]))
+        profile = db.scalar(
+            select(IndividualProfile).where(IndividualProfile.account_id == individual["user"]["id"])
+        )
         _add_skills(db, profile.id, [("Mechanical Engineering", "beginner"), ("CAD", None)])
         career = db.scalar(select(Career).where(Career.slug == "mechanical-engineer"))
         assert career is not None
@@ -199,10 +228,68 @@ def test_career_intelligence_requires_individual_auth_and_ownership(auth_fixture
         assert career is not None
         career_id = career.id
     assert client.get("/api/v1/career/recommendations").status_code == 401
-    assert client.get(
-        "/api/v1/career/recommendations",
-        headers=_headers(auth_fixture["organisation_a"]),
-    ).status_code == 403
+    assert (
+        client.get(
+            "/api/v1/career/recommendations",
+            headers=_headers(auth_fixture["organisation_a"]),
+        ).status_code
+        == 403
+    )
     # Career reference data is shared, but the user evidence is always derived
     # from the authenticated account, never from a client account_id.
-    assert client.get(f"/api/v1/career/{career_id}/match", headers=_headers(auth_fixture["individual_b"])).status_code == 200
+    assert (
+        client.get(
+            f"/api/v1/career/{career_id}/match", headers=_headers(auth_fixture["individual_b"])
+        ).status_code
+        == 200
+    )
+
+
+def test_missing_required_skill_is_listed_before_skills_with_unknown_level(auth_fixture) -> None:  # noqa: F811
+    client, account = auth_fixture["client"], auth_fixture["individual_a"]
+    headers = {"Authorization": f"Bearer {account['token']}"}
+    careers = client.get("/api/v1/career/recommendations", headers=headers).json()["recommendations"]
+    career = next(item for item in careers if item["role"] == "AI/ML Engineer")
+    for name in ("Artificial Intelligence", "Deep Learning", "Machine Learning", "Python"):
+        body = {"name": name, "category": "Technology"}
+        assert client.post("/api/v1/individual/profile/skills", headers=headers, json=body).status_code == 201
+    gaps = client.get(f"/api/v1/career/{career['id']}/skill-gaps", headers=headers).json()["gaps"]
+    assert gaps[0]["skill"] == "Statistics"
+
+
+@pytest.mark.parametrize(
+    ("degree", "field", "institution", "career", "expected"),
+    [
+        ("B.Com", "Business Analytics", "Sample College", "Data Analyst", 100),
+        ("B.E.", "Artificial Intelligence and Data Science", "Sample College", "AI/ML Engineer", 100),
+        ("B.Sc", "Nursing", "Sample College", "Registered Nurse", 100),
+        ("B.A.", "Psychology", "Sample College", "HR Specialist", 100),
+        # "Engineering" alone covers very different degrees.
+        ("B.E.", "Civil Engineering", "Sample College", "AI/ML Engineer", 50),
+        ("B.E.", "Civil Engineering", "Sample College", "Civil Engineer", 100),
+        # The name of the college is not a field of study.
+        ("B.Com", "Accounting", "Sample College of Engineering", "Mechanical Engineer", 0),
+        ("B.Sc", "Nursing", "Sample College", "Accountant", 0),
+    ],
+)
+def test_one_suitable_field_of_study_is_enough(
+    auth_fixture, degree, field, institution, career, expected
+) -> None:  # noqa: F811
+    client, headers = auth_fixture["client"], _headers(auth_fixture["individual_a"])
+    body = {"institution": institution, "degree": degree, "fieldOfStudy": field}
+    assert client.post("/api/v1/individual/profile/education", headers=headers, json=body).status_code == 201
+    careers = client.get("/api/v1/career/recommendations", headers=headers).json()["recommendations"]
+    score = next(item for item in careers if item["role"] == career)["components"]["educationAlignment"]
+    assert score == expected
+
+
+def test_fields_from_two_qualifications_are_not_combined(auth_fixture) -> None:  # noqa: F811
+    client, headers = auth_fixture["client"], _headers(auth_fixture["individual_a"])
+    for field in ("Computer Applications", "Political Science"):
+        body = {"institution": "Sample College", "degree": "Diploma", "fieldOfStudy": field}
+        assert (
+            client.post("/api/v1/individual/profile/education", headers=headers, json=body).status_code == 201
+        )
+    careers = client.get("/api/v1/career/recommendations", headers=headers).json()["recommendations"]
+    career = next(item for item in careers if item["role"] == "Software Developer")
+    assert career["components"]["educationAlignment"] < 50

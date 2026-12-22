@@ -45,17 +45,13 @@ def _get_account(
             raise _forbidden_account_type()
         account_id = UUID(str(payload["sub"]))
         account = db.get(model, account_id)
-        if (
-            account is None
-            or not account.is_active
-            or account.token_version != payload["ver"]
-        ):
+        if account is None or not account.is_active or account.token_version != payload["ver"]:
             raise _unauthorized()
         return account
     except HTTPException:
         raise
     except (InvalidTokenError, ValueError, TypeError, KeyError):
-        raise _unauthorized()
+        raise _unauthorized() from None
 
 
 def get_current_individual(

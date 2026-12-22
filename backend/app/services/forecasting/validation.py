@@ -57,7 +57,7 @@ def validate_history(signals: list[MarketSignal]) -> ValidatedHistory:
 
     gaps = [
         (previous.period_start, current.period_start)
-        for previous, current in zip(deduplicated, deduplicated[1:])
+        for previous, current in zip(deduplicated, deduplicated[1:], strict=False)
         if _month_number(current.period_start) - _month_number(previous.period_start) != 1
     ]
     if gaps:

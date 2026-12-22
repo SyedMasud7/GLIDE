@@ -11,6 +11,7 @@ class SimulatorRequest(BaseModel):
     hypothetical_skills: list[str] = Field(default_factory=list, alias="hypotheticalSkills", max_length=20)
     hypothetical_skill_levels: dict[str, str] = Field(default_factory=dict, alias="hypotheticalSkillLevels")
     horizon_months: int = Field(default=6, alias="horizonMonths", ge=1, le=24)
+    experience_months: int = Field(default=0, alias="experienceMonths", ge=0, le=24)
     location: str | None = Field(default=None, min_length=2, max_length=255)
 
     model_config = ConfigDict(populate_by_name=True)
@@ -31,6 +32,7 @@ class SimulatorOptionsResponse(BaseModel):
     target_career: str = Field(alias="targetCareer")
     target_career_id: UUID = Field(alias="targetCareerId")
     skills: list[SimulatorSkillOption]
+    careers: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -41,26 +43,9 @@ class SimulatorScenarioCreate(BaseModel):
     hypothetical_skills: list[str] = Field(default_factory=list, alias="hypotheticalSkills", max_length=20)
     hypothetical_skill_levels: dict[str, str] = Field(default_factory=dict, alias="hypotheticalSkillLevels")
     horizon_months: int = Field(default=6, alias="horizonMonths", ge=1, le=24)
+    experience_months: int = Field(default=0, alias="experienceMonths", ge=0, le=24)
 
     model_config = ConfigDict(populate_by_name=True)
-
-
-class SimulatorScenarioResponse(BaseModel):
-    id: UUID
-    name: str
-    target_career: str = Field(alias="targetCareer")
-    target_career_id: UUID = Field(alias="targetCareerId")
-    hypothetical_skills: list[str] = Field(alias="hypotheticalSkills")
-    hypothetical_skill_levels: dict[str, str] = Field(default_factory=dict, alias="hypotheticalSkillLevels")
-    horizon_months: int = Field(alias="horizonMonths")
-    created_at: datetime = Field(alias="createdAt")
-    updated_at: datetime = Field(alias="updatedAt")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class SimulatorScenariosResponse(BaseModel):
-    scenarios: list[SimulatorScenarioResponse]
 
 
 class SimulatorMetric(BaseModel):
@@ -90,9 +75,20 @@ class CompensationEstimate(BaseModel):
     source: str | None = None
 
 
+class StudyPlan(BaseModel):
+    total_hours: int = Field(alias="totalHours")
+    hours_per_week: float = Field(alias="hoursPerWeek")
+    rating: str
+    message: str
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class SimulatorResponse(BaseModel):
     target_career: str = Field(alias="targetCareer")
     target_career_id: UUID = Field(alias="targetCareerId")
+    experience_months: int = Field(default=0, alias="experienceMonths")
+    study_plan: StudyPlan = Field(alias="studyPlan")
     location: str | None
     country_code: str | None = Field(alias="countryCode")
     horizon_months: int = Field(alias="horizonMonths")
@@ -118,3 +114,24 @@ class SimulatorResponse(BaseModel):
     limitations: list[str]
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+class SimulatorScenarioResponse(BaseModel):
+    id: UUID
+    name: str
+    target_career: str = Field(alias="targetCareer")
+    target_career_id: UUID = Field(alias="targetCareerId")
+    hypothetical_skills: list[str] = Field(alias="hypotheticalSkills")
+    hypothetical_skill_levels: dict[str, str] = Field(default_factory=dict, alias="hypotheticalSkillLevels")
+    horizon_months: int = Field(alias="horizonMonths")
+    experience_months: int = Field(default=0, alias="experienceMonths")
+    # The result as it was calculated when the scenario was saved.
+    result: SimulatorResponse | None = None
+    created_at: datetime = Field(alias="createdAt")
+    updated_at: datetime = Field(alias="updatedAt")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class SimulatorScenariosResponse(BaseModel):
+    scenarios: list[SimulatorScenarioResponse]

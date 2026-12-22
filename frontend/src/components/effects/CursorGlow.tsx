@@ -8,8 +8,8 @@ export function CursorGlow() {
     const updateMousePosition = (e: MouseEvent) => {
       if (glowRef.current) {
         // Direct DOM manipulation bypasses React render cycle
-        glowRef.current.style.setProperty('--x', `${e.clientX}px`);
-        glowRef.current.style.setProperty('--y', `${e.clientY}px`);
+        glowRef.current.style.setProperty("--x", `${e.clientX}px`);
+        glowRef.current.style.setProperty("--y", `${e.clientY}px`);
       }
     };
 

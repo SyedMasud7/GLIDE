@@ -48,6 +48,14 @@ CAREER_NAME_ALIASES: dict[str, str] = {
     "cybersecurity": "cybersecurity-analyst",
     "information security": "cybersecurity-analyst",
     "infosec": "cybersecurity-analyst",
+    "ai engineer": "ai-ml-engineer",
+    "backend engineer": "backend-developer",
+    "full stack developer": "full-stack-developer",
+    "fullstack developer": "full-stack-developer",
+    "full stack engineer": "full-stack-developer",
+    "embedded engineer": "embedded-systems-engineer",
+    "vlsi design engineer": "vlsi-engineer",
+    "aeronautical engineer": "aerospace-engineer",
 }
 
 
@@ -87,24 +95,18 @@ def resolve_career_by_name(db: Session, name: str) -> Career | None:
     # 1. Known alias
     alias_slug = CAREER_NAME_ALIASES.get(name_lower)
     if alias_slug:
-        career = db.scalar(
-            select(Career).options(*opts).where(Career.slug == alias_slug)
-        )
+        career = db.scalar(select(Career).options(*opts).where(Career.slug == alias_slug))
         if career is not None:
             return career
 
     # 2. Exact case-insensitive name match
-    career = db.scalar(
-        select(Career).options(*opts).where(func.lower(Career.name) == name_lower)
-    )
+    career = db.scalar(select(Career).options(*opts).where(func.lower(Career.name) == name_lower))
     if career is not None:
         return career
 
     # 3. Exact slug match
     if name_slug:
-        career = db.scalar(
-            select(Career).options(*opts).where(Career.slug == name_slug)
-        )
+        career = db.scalar(select(Career).options(*opts).where(Career.slug == name_slug))
         if career is not None:
             return career
 
@@ -114,8 +116,7 @@ def resolve_career_by_name(db: Session, name: str) -> Career | None:
         select(Career)
         .options(*opts)
         .where(
-            func.lower(Career.name).like(name_lower + " %")
-            | func.lower(Career.name).like(name_lower + "/-%")
+            func.lower(Career.name).like(name_lower + " %") | func.lower(Career.name).like(name_lower + "/-%")
         )
         .order_by(Career.name)
         .limit(1)

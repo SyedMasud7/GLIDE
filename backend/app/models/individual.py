@@ -4,13 +4,33 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from uuid import UUID
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
 from app.models.simulator import SimulatorScenario
+
+if TYPE_CHECKING:
+    from app.models.analytics import CareerReadinessSnapshot
+    from app.models.career import Career, CareerDomain, CareerSkillRequirement
+    from app.models.learning import Recommendation
+    from app.models.market import Location, MarketSignal
+    from app.models.resume import Resume
 
 
 class IndividualAccount(ModelBase):
@@ -104,6 +124,12 @@ class IndividualProfile(ModelBase):
     )
     portfolio_projects: Mapped[list[PortfolioProject]] = relationship(
         back_populates="profile",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    portfolio: Mapped[Portfolio | None] = relationship(
+        back_populates="profile",
+        uselist=False,
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
@@ -227,7 +253,9 @@ class Certification(ModelBase):
 class IndividualCertification(ModelBase):
     __tablename__ = "individual_certifications"
     __table_args__ = (
-        UniqueConstraint("profile_id", "certification_id", name="uq_individual_certifications_profile_certification"),
+        UniqueConstraint(
+            "profile_id", "certification_id", name="uq_individual_certifications_profile_certification"
+        ),
     )
 
     profile_id: Mapped[UUID] = mapped_column(
@@ -270,9 +298,28 @@ class CareerTarget(ModelBase):
     career: Mapped[Career] = relationship(back_populates="career_targets")
 
 
+class IndividualGoal(ModelBase):
+    """A career goal the person set, with their own milestones."""
+
+    __tablename__ = "individual_goals"
+
+    profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("individual_profiles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    target_date: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active", nullable=False)
+    milestones: Mapped[list] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+
+
 class SkillGap(ModelBase):
     __tablename__ = "skill_gaps"
-    __table_args__ = (UniqueConstraint("profile_id", "career_id", "skill_id", name="uq_skill_gaps_profile_career_skill"),)
+    __table_args__ = (
+        UniqueConstraint("profile_id", "career_id", "skill_id", name="uq_skill_gaps_profile_career_skill"),
+    )
 
     profile_id: Mapped[UUID] = mapped_column(
         ForeignKey("individual_profiles.id", ondelete="CASCADE"),
@@ -313,5 +360,42 @@ class PortfolioProject(ModelBase):
     repository_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     started_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     completed_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    outcomes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    role: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    date_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    skills: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    image_urls: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    extra_sections: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    # Drafts and project blueprints are private and never count as career evidence.
+    is_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
 
     profile: Mapped[IndividualProfile] = relationship(back_populates="portfolio_projects")
+
+
+class Portfolio(ModelBase):
+    """Public portfolio page settings; one per individual profile."""
+
+    __tablename__ = "portfolios"
+    __table_args__ = (
+        UniqueConstraint("profile_id", name="uq_portfolios_profile_id"),
+        UniqueConstraint("slug", name="uq_portfolios_slug"),
+    )
+
+    profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("individual_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    slug: Mapped[str] = mapped_column(String(60), nullable=False)
+    headline: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    bio: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    profile: Mapped[IndividualProfile] = relationship(back_populates="portfolio")

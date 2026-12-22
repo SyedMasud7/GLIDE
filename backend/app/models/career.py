@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from uuid import UUID
+from typing import TYPE_CHECKING
 
 from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import ModelBase
+
+if TYPE_CHECKING:
+    from app.models.analytics import CareerReadinessSnapshot
+    from app.models.individual import CareerTarget, IndividualProfile, Skill, SkillGap
+    from app.models.learning import LearningItem, Recommendation
+    from app.models.market import MarketSignal
 
 
 class CareerDomain(ModelBase):

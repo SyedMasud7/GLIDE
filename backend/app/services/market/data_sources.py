@@ -51,7 +51,10 @@ class ReferenceMarketDataProvider:
             if key is None:
                 continue
             current = latest.get(key)
-            if current is None or (signal.period_start, signal.updated_at) > (current.period_start, current.updated_at):
+            if current is None or (signal.period_start, signal.updated_at) > (
+                current.period_start,
+                current.updated_at,
+            ):
                 latest[key] = signal
         return list(latest.values())
 
@@ -78,8 +81,12 @@ class ReferenceMarketDataProvider:
         elif context.domain_slug is not None:
             query = query.where(CareerDomain.slug == context.domain_slug)
         query = self._period_filter(query, context)
-        signals = list(self.db.scalars(query.order_by(MarketSignal.period_start.desc(), MarketSignal.updated_at.desc())))
-        return sorted(self._latest_per_key(signals, "career_id"), key=lambda item: item.numeric_value, reverse=True)[:limit]
+        signals = list(
+            self.db.scalars(query.order_by(MarketSignal.period_start.desc(), MarketSignal.updated_at.desc()))
+        )
+        return sorted(
+            self._latest_per_key(signals, "career_id"), key=lambda item: item.numeric_value, reverse=True
+        )[:limit]
 
     def get_skill_demand(self, context: MarketContext, *, limit: int = 10) -> list[MarketSignal]:
         if context.location.location_id is None:
@@ -129,7 +136,9 @@ class ReferenceMarketDataProvider:
                     for requirement in signal.skill.career_requirements
                 )
             ]
-        return sorted(self._latest_per_key(signals, "skill_id"), key=lambda item: item.numeric_value, reverse=True)[:limit]
+        return sorted(
+            self._latest_per_key(signals, "skill_id"), key=lambda item: item.numeric_value, reverse=True
+        )[:limit]
 
     def get_market_trends(self, context: MarketContext, *, limit: int = 10) -> list[MarketSignal]:
         return self.get_role_demand(context, limit=limit)
@@ -153,9 +162,7 @@ class ReferenceMarketDataProvider:
             query = query.where(CareerDomain.slug == context.domain_slug)
         query = self._period_filter(query, context)
         return list(
-            self.db.scalars(
-                query.order_by(MarketSignal.period_start.asc(), MarketSignal.updated_at.asc())
-            )
+            self.db.scalars(query.order_by(MarketSignal.period_start.asc(), MarketSignal.updated_at.asc()))
         )
 
     def get_skill_demand_history(self, context: MarketContext, *, limit: int = 10) -> list[MarketSignal]:
@@ -176,9 +183,7 @@ class ReferenceMarketDataProvider:
         )
         query = self._period_filter(query, context)
         signals = list(
-            self.db.scalars(
-                query.order_by(MarketSignal.period_start.asc(), MarketSignal.updated_at.asc())
-            )
+            self.db.scalars(query.order_by(MarketSignal.period_start.asc(), MarketSignal.updated_at.asc()))
         )
         if context.selected_skills:
             requested = {normalized_key(skill) for skill in context.selected_skills}
@@ -192,7 +197,10 @@ class ReferenceMarketDataProvider:
                 signal
                 for signal in signals
                 if signal.skill is not None
-                and any(requirement.career_id == context.career_id for requirement in signal.skill.career_requirements)
+                and any(
+                    requirement.career_id == context.career_id
+                    for requirement in signal.skill.career_requirements
+                )
             ]
         elif context.domain_slug is not None:
             signals = [

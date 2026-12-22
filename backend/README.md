@@ -1,11 +1,11 @@
 # GLIDE Backend
 
-FastAPI/PostgreSQL backend foundation for GLIDE. The backend currently includes
-the initial schema, authentication, individual profile evidence CRUD, safe
-PDF/DOCX resume text ingestion, career-agnostic NLP extraction, and deterministic
-career matching/readiness/skill-gap analysis, and deterministic personalized
-learning, certification, project, pathway, and next-best-move recommendations.
-Market forecasting and organisation intelligence remain future work.
+The FastAPI service behind GLIDE: accounts, profiles, resume reading and ATS
+export, career scoring, recommendations, market and organisation views, the
+simulator and portfolio publishing.
+
+See [Architecture](../docs/ARCHITECTURE.md) for the design and the
+[API documentation](../docs/API_DOCUMENTATION.md) for every endpoint.
 
 ## Local setup
 
@@ -29,7 +29,6 @@ alembic history
 alembic upgrade head
 ```
 
-`GET /health` and `GET /api/v1/health` report API process health. Auth, profile,
-resume, and analysis routes are listed in `docs/API_CONTRACT.md`. `alembic
-upgrade head` requires a running PostgreSQL instance; the current database is
-at the Pass 6 head revision.
+`GET /health` and `GET /api/v1/health` report API process health, not database
+health. `alembic upgrade head` needs a running PostgreSQL server. Tests use a
+separate database; see the [testing guide](../docs/TESTING_GUIDE.md).

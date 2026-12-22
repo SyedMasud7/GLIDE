@@ -1,6 +1,6 @@
 """Authentication workflows shared by the FastAPI auth router."""
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -70,9 +70,7 @@ def register_organisation(db: Session, request: OrganisationRegistrationRequest)
 
 
 def authenticate_individual(db: Session, email: str, password: str) -> IndividualAccount:
-    account = db.scalar(
-        select(IndividualAccount).where(IndividualAccount.email == normalize_email(email))
-    )
+    account = db.scalar(select(IndividualAccount).where(IndividualAccount.email == normalize_email(email)))
     if account is None or not account.is_active or not verify_password(password, account.password_hash):
         raise InvalidCredentialsError
     return account
@@ -89,11 +87,11 @@ def authenticate_organisation(db: Session, email: str, password: str) -> Organis
 
 def logout_individual(db: Session, account: IndividualAccount) -> None:
     account.token_version += 1
-    account.last_logout_at = datetime.now(timezone.utc)
+    account.last_logout_at = datetime.now(UTC)
     db.commit()
 
 
 def logout_organisation(db: Session, account: OrganisationAccount) -> None:
     account.token_version += 1
-    account.last_logout_at = datetime.now(timezone.utc)
+    account.last_logout_at = datetime.now(UTC)
     db.commit()

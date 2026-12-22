@@ -10,8 +10,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.individual import Education, Experience, IndividualProfile, IndividualSkill, Skill
 from app.models.resume import Resume
-from app.services.nlp.normalizer import normalized_key, slugify
-from app.services.nlp.pipeline import PIPELINE_VERSION, ExtractionResult, analyze_resume_text
+from app.services.nlp.normalizer import normalized_key
+from app.services.nlp.pipeline import (
+    EXTRACTED_RECORD_NOTE,
+    PIPELINE_VERSION,
+    ExtractionResult,
+    analyze_resume_text,
+)
+from app.services.nlp.skill_extractor import skill_slug
 
 
 class NLPAnalysisError(ValueError):
@@ -46,7 +52,7 @@ def _get_owned_resume(db: Session, profile_id: UUID, resume_id: UUID) -> Resume 
 def _find_or_create_skill(db: Session, canonical: str, category: str) -> Skill:
     skill = db.scalar(select(Skill).where(func.lower(Skill.name) == canonical.casefold()))
     if skill is None:
-        skill = Skill(name=canonical, slug=slugify(canonical), category=category)
+        skill = Skill(name=canonical, slug=skill_slug(canonical), category=category)
         db.add(skill)
         db.flush()
     elif skill.category == "Other":
@@ -93,7 +99,7 @@ def _persist_education(db: Session, profile_id: UUID, result: ExtractionResult) 
                 degree=item.degree,
                 field_of_study=item.field,
                 end_date=date(item.graduation_year, 12, 31) if item.graduation_year else None,
-                description="source=resume:nlp",
+                description=EXTRACTED_RECORD_NOTE,
             )
             db.add(duplicate)
             existing.append(duplicate)
@@ -118,7 +124,7 @@ def _persist_experience(db: Session, profile_id: UUID, result: ExtractionResult)
                 profile_id=profile_id,
                 company_name=item.organisation,
                 title=item.title,
-                description="source=resume:nlp",
+                description=EXTRACTED_RECORD_NOTE,
             )
             db.add(duplicate)
             existing.append(duplicate)

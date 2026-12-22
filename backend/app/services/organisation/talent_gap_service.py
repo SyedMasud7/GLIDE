@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 
 from app.services.organisation.service import (
     OrganisationContext,
-    TalentGap,
     coverage_percent,
     load_reference_skills,
     make_talent_gaps,

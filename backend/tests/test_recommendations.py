@@ -106,6 +106,21 @@ def test_learning_projects_pathway_and_next_move_are_personalized(auth_fixture) 
     assert moves[0]["title"].startswith("Next: ")
 
 
+def test_category_level_projects_name_the_skill_they_address(auth_fixture) -> None:
+    client: TestClient = auth_fixture["client"]
+    response = client.get(
+        "/api/v1/recommendations/projects",
+        params={"targetCareer": "Data Scientist"},
+        headers=_headers(auth_fixture["individual_b"]),
+    )
+    assert response.status_code == 200, response.text
+    recommendations = response.json()["recommendations"]
+    assert recommendations
+    for item in recommendations:
+        assert item["relatedSkills"]
+        assert f"demonstrates {', '.join(item['relatedSkills'])} for the" in item["reason"]
+
+
 def test_certification_relevance_and_lifecycle_ownership(auth_fixture) -> None:
     client: TestClient = auth_fixture["client"]
     individual_a = auth_fixture["individual_a"]
@@ -142,7 +157,23 @@ def test_certification_relevance_and_lifecycle_ownership(auth_fixture) -> None:
 def test_recommendation_endpoints_preserve_authentication_boundaries(auth_fixture) -> None:
     client: TestClient = auth_fixture["client"]
     assert client.get("/api/v1/recommendations/learning").status_code == 401
-    assert client.get(
-        "/api/v1/recommendations/learning",
-        headers=_headers(auth_fixture["organisation_a"]),
-    ).status_code == 403
+    assert (
+        client.get(
+            "/api/v1/recommendations/learning",
+            headers=_headers(auth_fixture["organisation_a"]),
+        ).status_code
+        == 403
+    )
+
+
+def test_entry_level_data_scientist_receives_official_certifications(auth_fixture) -> None:
+    response = auth_fixture["client"].get(
+        "/api/v1/recommendations/certifications",
+        params={"targetCareer": "Data Scientist"},
+        headers=_headers(auth_fixture["individual_a"]),
+    )
+    assert response.status_code == 200, response.text
+    items = response.json()["recommendations"]
+    assert items
+    assert all(item["sourceUrl"].startswith("https://") for item in items)
+    assert not any("Azure Data Scientist" in item["title"] for item in items)

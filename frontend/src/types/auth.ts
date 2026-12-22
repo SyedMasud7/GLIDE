@@ -1,11 +1,11 @@
-export type PortalContext = 'individual' | 'organisation';
+export type PortalContext = "individual" | "organisation";
 
 export interface Account {
   id: string;
   username: string;
   passwordHash?: string;
   createdAt: string;
-  accountType: 'individual' | 'organisation';
+  accountType: "individual" | "organisation";
 }
 
 export interface UserProfile {
@@ -24,6 +24,10 @@ export interface UserProfile {
   projects?: string[];
   location?: string;
   skills?: string[];
+  /** Recorded proficiency by skill name; skills without a recorded level are absent. */
+  skillLevels?: Record<string, string>;
+  /** Every skill with the id needed to change it. */
+  skillRecords?: Array<{ id: string; name: string; level: string | null }>;
   education?: Array<Record<string, unknown>>;
   experience?: Array<Record<string, unknown>>;
   certifications?: Array<Record<string, unknown>>;
@@ -33,7 +37,7 @@ export interface OrganisationProfile {
   id?: string;
   companyName?: string;
   name?: string;
-  type?: 'Business' | 'Employer' | 'Institution';
+  type?: "Business" | "Employer" | "Institution";
   industry?: string;
   size?: string;
   location?: string;

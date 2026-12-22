@@ -85,7 +85,15 @@ class LocalResumeStorage:
             final_path = self.root / storage_key
             shutil.move(str(temp_path), str(final_path))
             temp_path = None
-            return StoredUpload(final_path, storage_key, file_name[:255], upload.content_type, size, digest.hexdigest(), extension)
+            return StoredUpload(
+                final_path,
+                storage_key,
+                file_name[:255],
+                upload.content_type,
+                size,
+                digest.hexdigest(),
+                extension,
+            )
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
@@ -94,9 +102,7 @@ class LocalResumeStorage:
     def _validate_signature(extension: str, first_chunk: bytes, path: Path) -> None:
         if extension == ".pdf" and not first_chunk.startswith(b"%PDF"):
             raise ResumeUploadError("The uploaded file is not a valid PDF", 400)
-        if extension == ".docx" and (
-            not first_chunk.startswith(b"PK") or not zipfile.is_zipfile(path)
-        ):
+        if extension == ".docx" and (not first_chunk.startswith(b"PK") or not zipfile.is_zipfile(path)):
             raise ResumeUploadError("The uploaded file is not a valid DOCX", 400)
 
     def remove(self, storage_key: str) -> None:

@@ -6,34 +6,28 @@ import re
 from pathlib import Path
 
 from docx import Document
+from docx.text.paragraph import Paragraph
 from pypdf import PdfReader
+
+from app.services.resume.sections import match_heading
+
+BULLET = "•"
+# Bullet shapes, including the codes that Symbol and Wingdings bullets have in a PDF.
+_BULLET_RE = re.compile(r"^[•●◦▪‣∙■□➢➤✓\x7f\uf0a7\uf0b7\uf0d8]\s*")
+# A tab between words usually separates a role, an organisation and dates.
+_COLUMN_RE = re.compile(r"(?<=[\w)]) *\t[ \t]*(?=\S)")
 
 
 class ResumeExtractionError(ValueError):
     """Raised when a supported resume cannot be read as text."""
 
 
-_SECTION_NAMES = {
-    "summary": "summary",
-    "profile": "summary",
-    "objective": "summary",
-    "education": "education",
-    "experience": "experience",
-    "work experience": "experience",
-    "employment": "experience",
-    "skills": "skills",
-    "technical skills": "skills",
-    "certifications": "certifications",
-    "projects": "projects",
-    "achievements": "achievements",
-}
-
-
 def normalize_text(raw_text: str) -> str:
     """Normalize extracted text without attempting semantic interpretation."""
 
     text = raw_text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
-    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
+    lines = (_COLUMN_RE.sub(" | ", line.strip()) for line in text.split("\n"))
+    lines = (re.sub(r"[ \t]+", " ", _BULLET_RE.sub(f"{BULLET} ", line)).strip() for line in lines)
     return "\n".join(line for line in lines if line)
 
 
@@ -43,18 +37,16 @@ def detect_sections(text: str) -> dict[str, str]:
     sections: dict[str, list[str]] = {"general": []}
     current = "general"
     for line in text.splitlines():
-        heading = re.sub(r"[^a-z ]", "", line.lower()).strip()
-        normalized_heading = re.sub(r"\s+", " ", heading)
-        if normalized_heading in _SECTION_NAMES and len(line) <= 80:
-            current = _SECTION_NAMES[normalized_heading]
-            sections.setdefault(current, [])
+        heading = match_heading(line)
+        if heading is None:
+            sections[current].append(line)
             continue
-        sections.setdefault(current, []).append(line)
-    return {
-        name: "\n".join(lines).strip()
-        for name, lines in sections.items()
-        if "\n".join(lines).strip()
-    }
+        current, inline_text = heading
+        sections.setdefault(current, [])
+        if inline_text:
+            sections[current].append(inline_text)
+    grouped = {name: "\n".join(lines).strip() for name, lines in sections.items()}
+    return {name: content for name, content in grouped.items() if content}
 
 
 def _extract_pdf(path: Path) -> str:
@@ -65,13 +57,28 @@ def _extract_pdf(path: Path) -> str:
         raise ResumeExtractionError("The PDF could not be read") from exc
 
 
+def _is_list_item(paragraph: Paragraph) -> bool:
+    style_name = (paragraph.style.name or "") if paragraph.style is not None else ""
+    properties = paragraph._p.pPr
+    return style_name.startswith("List") or (properties is not None and properties.numPr is not None)
+
+
+def _docx_paragraph_text(paragraph: Paragraph) -> str:
+    """Keep the bullet that Word stores as formatting rather than as text."""
+
+    text = paragraph.text.strip()
+    return f"{BULLET} {text}" if text and _is_list_item(paragraph) else text
+
+
 def _extract_docx(path: Path) -> str:
     try:
-        document = Document(str(path))
-        paragraphs = [paragraph.text for paragraph in document.paragraphs]
-        for table in document.tables:
-            paragraphs.extend(" | ".join(cell.text for cell in row.cells) for row in table.rows)
-        return "\n".join(paragraphs)
+        lines: list[str] = []
+        for block in Document(str(path)).iter_inner_content():
+            if isinstance(block, Paragraph):
+                lines.append(_docx_paragraph_text(block))
+            else:
+                lines.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
+        return "\n".join(lines)
     except Exception as exc:
         raise ResumeExtractionError("The DOCX could not be read") from exc
 

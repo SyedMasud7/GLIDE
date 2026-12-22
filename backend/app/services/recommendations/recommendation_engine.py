@@ -22,16 +22,18 @@ from app.services.career.engine import (
     load_careers,
     load_profile_evidence,
 )
+from app.services.career.experience import GENERAL_SKILLS
+from app.services.learning.course_catalog import Course, courses_for
 from app.services.nlp.normalizer import normalized_key, skill_key
 from app.services.recommendations.reference_data import (
     CATEGORY_PROJECT_REFERENCES,
-    CERTIFICATION_REFERENCES,
+    DEFAULT_LEARNING_HOURS,
     LEARNING_REFERENCES,
     PROJECT_REFERENCES,
-    CertificationReference,
     LearningReference,
     ProjectReference,
 )
+from app.services.certifications.catalog import LEVELS
 from app.services.certifications.provider import CertificationRecord, OfficialCertificationProvider
 
 RECOMMENDATION_STATUSES = frozenset({"recommended", "saved", "started", "completed", "dismissed"})
@@ -45,7 +47,13 @@ RANKING_WEIGHTS = {
     "prerequisite": 0.10,
     "current_proficiency": 0.10,
 }
-PRIORITY_RANK = {"critical": 4, "high": 3, "moderate": 2, "medium": 2, "low": 1}
+# Fit = (relevance to the career + skill gaps covered), reduced by up to half when the
+# level is far above the person's present skills.
+CERTIFICATION_WEIGHTS = {"relevance": 0.55, "gaps": 0.45}
+CERTIFICATION_LEVEL_WEIGHT = 0.5
+# Every listed certification was chosen for the career, even when no skill name matches.
+CERTIFICATION_BASE_RELEVANCE = 0.3
+MAX_CERTIFICATIONS = 9
 
 
 @dataclass(frozen=True)
@@ -91,8 +99,10 @@ class GeneratedRecommendation:
     prerequisites: tuple[str, ...] = ()
     exam_status: str | None = None
     level: str | None = None
+    match_score: float | None = None
     category: str | None = None
     expected_outcome: str | None = None
+    courses: tuple[Course, ...] = ()
     is_reference_data: bool = True
     id: UUID | None = None
     learning_item_id: UUID | None = None
@@ -136,7 +146,9 @@ def _contains_evidence(text: str, value: str) -> bool:
     return bool(value_tokens) and value_tokens.issubset(text_tokens)
 
 
-def _career_target(db: Session, evidence: ProfileEvidence, target_career: str | None, career_id: UUID | None) -> Career | None:
+def _career_target(
+    db: Session, evidence: ProfileEvidence, target_career: str | None, career_id: UUID | None
+) -> Career | None:
     if career_id is not None:
         return get_career(db, career_id)
     if target_career:
@@ -167,7 +179,9 @@ def build_recommendation_context(
         return None
     evaluation = evaluate_career(evidence, career, requested_target=target_career)
     gaps = calculate_skill_gaps(evidence, career)
-    readiness_score, readiness_components, strengths, blockers, improvements = calculate_readiness(evidence, career)
+    readiness_score, readiness_components, strengths, blockers, improvements = calculate_readiness(
+        evidence, career
+    )
     experience_level = "entry" if len(evidence.profile.experience) < 3 else "experienced"
     return RecommendationContext(
         evidence=evidence,
@@ -183,6 +197,13 @@ def build_recommendation_context(
     )
 
 
+def _gap_order(gap: SkillGapResult) -> tuple[int, bool, str]:
+    """Largest gap first. At equal scores, skills of the field come before general ones."""
+
+    name = gap.requirement.skill.name
+    return -_priority_score(gap), skill_key(name) in GENERAL_SKILLS, name
+
+
 def _learning_reference(skill_name: str) -> LearningReference:
     return LEARNING_REFERENCES.get(
         skill_name,
@@ -191,7 +212,7 @@ def _learning_reference(skill_name: str) -> LearningReference:
             description=f"Build practical evidence for {skill_name} through a bounded, career-relevant learning plan.",
             stage="Core Skills",
             difficulty="intermediate",
-            estimated_hours=20,
+            estimated_hours=DEFAULT_LEARNING_HOURS,
         ),
     )
 
@@ -214,7 +235,7 @@ def _project_reference(skill_name: str, category: str) -> ProjectReference:
 
 def _learning_recommendations(context: RecommendationContext) -> list[GeneratedRecommendation]:
     results: list[GeneratedRecommendation] = []
-    for gap in sorted(context.gaps, key=lambda item: (-_priority_score(item), item.requirement.skill.name))[:6]:
+    for gap in sorted(context.gaps, key=_gap_order)[:6]:
         skill = gap.requirement.skill
         reference = _learning_reference(skill.name)
         score = _priority_score(gap)
@@ -243,54 +264,71 @@ def _learning_recommendations(context: RecommendationContext) -> list[GeneratedR
                 estimated_hours=reference.estimated_hours,
                 difficulty=reference.difficulty,
                 category="learning",
+                courses=tuple(courses_for(skill.name)),
             )
         )
     return results
 
 
-def _certification_exists(context: RecommendationContext, reference: CertificationReference) -> bool:
-    text = context.evidence.certification_text
-    return _contains_evidence(text, reference.name)
+def _certification_score(context: RecommendationContext, reference: CertificationRecord) -> float:
+    """How well one certification fits this person and career, from 0 to 100."""
+
+    needed = {
+        skill_key(item.skill.name) for item in context.career.skill_requirements if item.skill is not None
+    }
+    open_gaps = {skill_key(gap.requirement.skill.name): gap.evidence_present for gap in context.gaps}
+    keys = [skill_key(skill) for skill in reference.skills]
+    shared = [key for key in keys if key in needed]
+    relevance = CERTIFICATION_BASE_RELEVANCE + (1 - CERTIFICATION_BASE_RELEVANCE) * len(shared) / len(keys)
+    # A missing skill counts fully; one with an unknown or low level counts half.
+    covered = sum((0.5 if open_gaps[key] else 1.0) for key in shared if key in open_gaps)
+    gaps = covered / len(shared) if shared else 0.0
+    held = [context.evidence.skills[key].proficiency_score for key in keys if key in context.evidence.skills]
+    expected = LEVELS[reference.level]
+    readiness = min(1.0, sum(held) / len(keys) / expected) if expected else 1.0
+    value = relevance * CERTIFICATION_WEIGHTS["relevance"] + gaps * CERTIFICATION_WEIGHTS["gaps"]
+    return round(100 * value * (1 - CERTIFICATION_LEVEL_WEIGHT * (1 - readiness)), 1)
+
+
+def _certification_reason(context: RecommendationContext, reference: CertificationRecord) -> str:
+    career = context.career.name
+    missing = {gap.requirement.skill.name for gap in context.gaps if not gap.evidence_present}
+    needed = {item.skill.name for item in context.career.skill_requirements if item.skill is not None}
+    new = [skill for skill in reference.skills if skill in missing]
+    known = [skill for skill in reference.skills if skill in needed and skill not in missing]
+    if new:
+        return f"It covers {', '.join(new)}, which {career} needs and your profile does not show yet."
+    if known:
+        return f"It can prove your {', '.join(known)}, which {career} needs."
+    return f"It adds {', '.join(reference.skills)}, which can support work as {career}."
 
 
 def _certification_recommendations(context: RecommendationContext) -> list[GeneratedRecommendation]:
-    missing = {gap.requirement.skill.name for gap in context.gaps}
     results: list[GeneratedRecommendation] = []
     for reference in OfficialCertificationProvider().list_current():
-        if context.career.slug not in reference.career_slugs or _certification_exists(context, CertificationReference(reference.name, reference.provider, reference.level, reference.skills, reference.career_slugs, 0)):
+        if context.career.slug not in reference.career_slugs or _contains_evidence(
+            context.evidence.certification_text, reference.name
+        ):
             continue
-        current_skills = {skill_key(skill) for skill in context.evidence.skills}
-        if reference.level == "professional" and context.experience_level == "entry":
-            continue
-        if reference.level == "associate" and reference.provider != "NVIDIA" and skill_key("Cloud Computing") not in current_skills:
-            continue
-        related = tuple(skill for skill in reference.skills if skill in missing)
-        if not related and context.readiness_score >= 70:
-            continue
-        gap = next((item for item in context.gaps if item.requirement.skill.name in related), None)
-        score = _priority_score(gap) if gap else 55
-        target_skill_id = gap.requirement.skill.id if gap else None
+        gap = next((item for item in context.gaps if item.requirement.skill.name in reference.skills), None)
         results.append(
             GeneratedRecommendation(
                 key=f"certification:{context.career.id}:{normalized_key(reference.name)}",
                 recommendation_type="certification",
                 title=reference.name,
                 description=(
-                    f"Official {reference.provider} credential. Review the provider page for current availability, price, and eligibility before purchase."
+                    f"{reference.provider} credential. Review the provider page for current availability, price, and eligibility before purchase."
                 ),
-                priority=gap.priority if gap else "moderate",
-                priority_score=score,
-                reason=(
-                    f"It covers relevant gaps in {', '.join(related)} for {context.career.name}; source status is {reference.freshness}."
-                    if related
-                    else f"It can add structured evidence for the {context.career.name} pathway; source status is {reference.freshness}."
-                ),
-                impact="Adds a structured evidence signal alongside demonstrated skills and projects.",
+                priority=gap.priority if gap else "low",
+                priority_score=_priority_score(gap) if gap else 25,
+                match_score=_certification_score(context, reference),
+                reason=_certification_reason(context, reference),
+                impact="Adds evidence alongside your skills and projects. It does not guarantee a job.",
                 related_skills=reference.skills,
                 target_career_id=context.career.id,
                 target_career=context.career.name,
                 domain=context.career.domain.name,
-                target_skill_id=target_skill_id,
+                target_skill_id=gap.requirement.skill.id if gap else None,
                 estimated_hours=reference.estimated_hours,
                 level=reference.level,
                 provider=reference.provider,
@@ -306,40 +344,7 @@ def _certification_recommendations(context: RecommendationContext) -> list[Gener
                 category="certification",
             )
         )
-    # Preserve the established, explicitly labelled GLIDE reference catalog for
-    # careers without a matching official provider record. It remains a
-    # fallback only and is never presented as verified provider intelligence.
-    if not results:
-        for ref in CERTIFICATION_REFERENCES:
-            if context.career.slug not in ref.career_slugs or _certification_exists(context, ref):
-                continue
-            related = tuple(skill for skill in ref.skills if skill in missing)
-            gap = next((item for item in context.gaps if item.requirement.skill.name in related), None)
-            results.append(
-                GeneratedRecommendation(
-                    key=f"reference-certification:{context.career.id}:{normalized_key(ref.name)}",
-                    recommendation_type="certification",
-                    title=ref.name,
-                    description="GLIDE reference catalog entry; use official provider research before treating this as a certification option.",
-                    priority=gap.priority if gap else "low",
-                    priority_score=_priority_score(gap) if gap else 25,
-                    reason="Reference-only fallback retained for this career; no matching official provider record is configured.",
-                    impact="Reference pathway signal only; it is not a verified credential claim.",
-                    related_skills=ref.skills,
-                    target_career_id=context.career.id,
-                    target_career=context.career.name,
-                    domain=context.career.domain.name,
-                    target_skill_id=gap.requirement.skill.id if gap else None,
-                    estimated_hours=ref.estimated_hours,
-                    level=ref.level,
-                    provider=ref.provider,
-                    source=ref.provider,
-                    freshness="reference_catalog",
-                    verified=False,
-                    category="certification",
-                )
-            )
-    return sorted(results, key=lambda item: (-item.priority_score, item.title))[:3]
+    return sorted(results, key=lambda item: (-(item.match_score or 0), item.title))[:MAX_CERTIFICATIONS]
 
 
 def _project_already_exists(context: RecommendationContext, reference: ProjectReference) -> bool:
@@ -348,7 +353,7 @@ def _project_already_exists(context: RecommendationContext, reference: ProjectRe
 
 
 def _project_recommendations(context: RecommendationContext) -> list[GeneratedRecommendation]:
-    gaps = sorted(context.gaps, key=lambda item: (-_priority_score(item), item.requirement.skill.name))
+    gaps = sorted(context.gaps, key=_gap_order)
     if not gaps and context.career.skill_requirements:
         requirement = context.career.skill_requirements[0]
         gaps = [
@@ -369,6 +374,8 @@ def _project_recommendations(context: RecommendationContext) -> list[GeneratedRe
         if reference.title in used_titles or _project_already_exists(context, reference):
             continue
         used_titles.add(reference.title)
+        # Category-level references name no skill of their own; use the gap being addressed.
+        project_skills = reference.skills or (skill.name,)
         score = _priority_score(gap)
         results.append(
             GeneratedRecommendation(
@@ -378,9 +385,9 @@ def _project_recommendations(context: RecommendationContext) -> list[GeneratedRe
                 description=reference.description,
                 priority=gap.priority,
                 priority_score=score,
-                reason=f"This project demonstrates {', '.join(reference.skills)} for the {context.career.name} pathway and addresses an observed gap.",
+                reason=f"This project demonstrates {', '.join(project_skills)} for the {context.career.name} pathway and addresses an observed gap.",
                 impact=reference.expected_outcome,
-                related_skills=reference.skills,
+                related_skills=project_skills,
                 target_career_id=context.career.id,
                 target_career=context.career.name,
                 domain=context.career.domain.name,
@@ -399,10 +406,8 @@ def _next_best_moves(
     certifications: list[GeneratedRecommendation],
     projects: list[GeneratedRecommendation],
 ) -> list[GeneratedRecommendation]:
-    source = sorted(
-        [*learning, *projects, *certifications],
-        key=lambda item: (-item.priority_score, PRIORITY_RANK.get(item.priority, 1), item.title),
-    )
+    # Equal scores keep the order learning, project, certification.
+    source = sorted([*learning, *projects, *certifications], key=lambda item: -item.priority_score)
     results: list[GeneratedRecommendation] = []
     for item in source[:3]:
         results.append(

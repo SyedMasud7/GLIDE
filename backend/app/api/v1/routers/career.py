@@ -14,10 +14,13 @@ from app.schemas.career import (
     CareerRecommendationsResponse,
     CareerReadinessComponents,
     CareerReadinessResponse,
+    ReadinessHistoryPoint,
+    ReadinessHistoryResponse,
     CareerScoreComponents,
     CareerSkillGapResponse,
     CareerSkillGapsResponse,
 )
+from app.services.career.history import readiness_history, record_readiness
 from app.services.career.engine import (
     calculate_readiness,
     calculate_skill_gaps,
@@ -83,6 +86,25 @@ def career_recommendations(
     return CareerRecommendationsResponse(recommendations=[_recommendation(item) for item in evaluations])
 
 
+@router.get("/readiness-history", response_model=ReadinessHistoryResponse)
+def career_readiness_history(
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> ReadinessHistoryResponse:
+    """Recorded scores for the person's main target career. Nothing is estimated or filled in."""
+
+    points = readiness_history(db, _profile_or_404(db, account))
+    return ReadinessHistoryResponse(
+        career=points[0].career.name if points else None,
+        points=[
+            ReadinessHistoryPoint(
+                capturedAt=point.captured_at, readiness=point.overall_score, skillLevel=point.skill_level
+            )
+            for point in points
+        ],
+    )
+
+
 @router.get("/{career_id}/match", response_model=CareerMatchResponse)
 def career_match(
     career_id: UUID,
@@ -140,6 +162,7 @@ def career_readiness(
     if career is None:
         raise HTTPException(status_code=404, detail="Career not found")
     score, values, strengths, blockers, improvements = calculate_readiness(evidence, career)
+    record_readiness(db, evidence, career, score)
     return CareerReadinessResponse(
         careerId=career.id,
         career=career.name,

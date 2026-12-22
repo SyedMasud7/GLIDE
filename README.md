@@ -1,33 +1,112 @@
 # GLIDE
 
-GLIDE is an AI-driven career and local business intelligence ecosystem for skill-gap analysis and demand forecasting.
+GLIDE is a career and local business intelligence platform. It turns a person's
+education, skills and resume into explainable career matches, a readiness
+estimate and a learning plan. Organisations get a separate portal with demand
+and talent-gap views.
 
-## Stage 1 Status
+It is built for any field of study, not only software roles. The catalogue has 102
+careers in 15 fields, including engineering, business, finance, law, healthcare,
+science, teaching, design, media, hospitality and agriculture.
 
-This repository currently contains architecture and planning documentation only. No complete application, trained model, live data pipeline, or production AI capability has been implemented.
+## What it does
 
-## Repository Map
+**Individual portal**
 
-```text
-frontend/  React/Vite client boundary
-backend/   FastAPI and PostgreSQL boundary
-ml/        model and provider boundary
-data/      seed/reference data boundary
-scripts/   development and data utilities
-docs/      supporting design notes
-tests/     cross-service tests
+- Reads a PDF or Word resume and extracts skills, education and experience.
+- Scores career matches and readiness with a documented, repeatable formula.
+- Shows skill gaps, a roadmap, projects, certifications and a next best move.
+- Lets people record their own skill levels.
+- Links skills to free courses from official providers.
+- Keeps goals and milestones in the account.
+- Simulates "what if I learn this?" without changing the real profile.
+- Builds an ATS-friendly resume to review, edit and download as Word or PDF.
+- Publishes a portfolio at its own address, which can be taken down any time.
+
+**Organisation portal**
+
+- Command Center, Talent Intelligence, Role and Skill Demand, Workforce
+  Insights, Future Skill Signals and Talent Gap Radar.
+- Colleges can add their programmes and student numbers, then compare skills and
+  readiness by programme and year. They can upload group totals; student details
+  are refused.
+
+## What is real and what is simulated
+
+| Area | Source |
+| --- | --- |
+| Profile, resume, portfolio, scenarios | Real data entered by the signed-in user |
+| Career match, readiness, recommendations, Copilot | Fixed rules over that data. No trained model and no LLM |
+| Hiring in your city, fields and skills | Published figures from the Naukri JobSpeak report, updated by hand |
+| College placement results | Totals the college enters from its own published records |
+| Six-month hiring forecast | Calculated from those published city figures; its usual error is shown |
+| Older demand indexes, organisation skill levels | Reference data written for this project, labelled as simulated in the app |
+| College analysis | Group totals uploaded by the college, or a demonstration labelled as synthetic |
+| Free courses | Hand-checked links, last reviewed on 22 December 2026 |
+| Certifications | Hand-checked links to official provider pages; prices are not live |
+
+A readiness score is an estimate based on a profile. It does not predict or
+guarantee employment.
+
+## Technology
+
+| Layer | Tools |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Recharts, MapLibre |
+| Backend | Python, FastAPI, SQLAlchemy, Alembic, Pydantic |
+| Database | PostgreSQL |
+| Text processing | spaCy phrase matching, pypdf, python-docx, reportlab |
+| Tests | pytest, Node test runner, Playwright |
+
+## Quick start
+
+You need Python 3.13, Node.js 24 and PostgreSQL. Full steps, including the
+database, are in the [setup guide](docs/SETUP_GUIDE.md).
+
+```sh
+# Terminal 1: API on port 8000
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # then set DATABASE_URL and SECRET_KEY
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
-See [PROJECT_SPEC.md](PROJECT_SPEC.md) for scope, [ARCHITECTURE.md](ARCHITECTURE.md) for system design, [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for sequencing, and [AGENTS.md](AGENTS.md) for contribution rules.
+```sh
+# Terminal 2: website on port 5173
+cd frontend
+npm ci
+cp .env.example .env
+npm run dev
+```
 
-## Planned Stack
+Open <http://localhost:5173>. Interactive API documentation is at
+<http://localhost:8000/docs>.
 
-The frontend will use React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router, TanStack Query, React Hook Form, Zod, Recharts, Lucide, and Framer Motion. The backend will use Python, FastAPI, Pydantic, SQLAlchemy, Alembic, Uvicorn, and PostgreSQL. ML/NLP and forecasting dependencies will be introduced only when their evaluation and provider contracts are defined.
+## Documentation
 
-## Development
+| Document | Read it for |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | How the parts fit together, with diagrams |
+| [Project structure](docs/PROJECT_STRUCTURE.md) | Where to find things |
+| [API documentation](docs/API_DOCUMENTATION.md) | Every endpoint |
+| [Database schema](docs/DATABASE_SCHEMA.md) | Tables and relationships |
+| [Setup guide](docs/SETUP_GUIDE.md) | Installation, configuration and deployment |
+| [Testing guide](docs/TESTING_GUIDE.md) | Running and writing tests |
+| [Development guidelines](docs/DEVELOPMENT_GUIDELINES.md) | Coding rules and workflow |
+| [Mentor review checklist](docs/MENTOR_REVIEW_CHECKLIST.md) | A guided demonstration |
 
-There are no runnable commands yet because the packages have not been scaffolded. Follow the five-day plan before adding feature work. Once initialized, every package must document its install, dev, test, lint, format, migration, and seed commands here.
+## Known limits
 
-## Safety and Data
+- Organisation skill figures are simulated until a live provider
+  is configured.
+- Copilot chat history is kept in the browser, not in the account.
+- Custom domains for portfolios are not available.
+- Uploaded resumes are stored on the server's disk, so hosting needs a
+  persistent disk or an object-storage adapter.
 
-Do not commit secrets or real student/resume data. Seed data must be synthetic and clearly labeled. Any future career insight must distinguish evidence, estimates, model output, and demo output.
+## License
+
+[MIT](LICENSE). The hiring figures from Naukri JobSpeak, the linked courses and
+certifications, and the libraries GLIDE uses keep their own terms.

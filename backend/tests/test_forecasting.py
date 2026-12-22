@@ -1,6 +1,6 @@
 """PostgreSQL-backed Pass 9 demand-forecasting tests."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from decimal import Decimal
 from uuid import uuid4
 
@@ -104,15 +104,21 @@ def test_forecast_rejects_invalid_horizon_and_reports_insufficient_history(auth_
 
 def test_forecast_authentication_and_organisation_isolation(auth_fixture) -> None:
     client: TestClient = auth_fixture["client"]
-    assert client.get(
-        "/api/v1/market/forecast/roles",
-        params={"location": "Pune"},
-    ).status_code == 401
-    assert client.get(
-        "/api/v1/market/forecast/roles",
-        params={"location": "Pune"},
-        headers=_headers(auth_fixture["organisation_a"]),
-    ).status_code == 403
+    assert (
+        client.get(
+            "/api/v1/market/forecast/roles",
+            params={"location": "Pune"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/market/forecast/roles",
+            params={"location": "Pune"},
+            headers=_headers(auth_fixture["organisation_a"]),
+        ).status_code
+        == 403
+    )
 
 
 def test_history_validation_resolves_duplicates_without_filling_gaps() -> None:
@@ -126,17 +132,17 @@ def test_history_validation_resolves_duplicates_without_filling_gaps() -> None:
 
     duplicate_history = validate_history(
         [
-            signal(date(2025, 1, 1), datetime(2025, 1, 2, tzinfo=timezone.utc), "60"),
-            signal(date(2025, 2, 1), datetime(2025, 2, 2, tzinfo=timezone.utc), "61"),
-            signal(date(2025, 2, 1), datetime(2025, 2, 3, tzinfo=timezone.utc), "62"),
-            signal(date(2025, 3, 1), datetime(2025, 3, 2, tzinfo=timezone.utc), "63"),
+            signal(date(2025, 1, 1), datetime(2025, 1, 2, tzinfo=UTC), "60"),
+            signal(date(2025, 2, 1), datetime(2025, 2, 2, tzinfo=UTC), "61"),
+            signal(date(2025, 2, 1), datetime(2025, 2, 3, tzinfo=UTC), "62"),
+            signal(date(2025, 3, 1), datetime(2025, 3, 2, tzinfo=UTC), "63"),
         ]
     )
     gapped_history = validate_history(
         [
-            signal(date(2025, 1, 1), datetime(2025, 1, 2, tzinfo=timezone.utc), "60"),
-            signal(date(2025, 3, 1), datetime(2025, 3, 2, tzinfo=timezone.utc), "63"),
-            signal(date(2025, 4, 1), datetime(2025, 4, 2, tzinfo=timezone.utc), "64"),
+            signal(date(2025, 1, 1), datetime(2025, 1, 2, tzinfo=UTC), "60"),
+            signal(date(2025, 3, 1), datetime(2025, 3, 2, tzinfo=UTC), "63"),
+            signal(date(2025, 4, 1), datetime(2025, 4, 2, tzinfo=UTC), "64"),
         ]
     )
     assert duplicate_history.data_quality == "good_duplicate_periods_resolved"

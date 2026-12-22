@@ -15,12 +15,12 @@ function generateParticles(count: number) {
 export function DataParticles({ count = 15 }: { count?: number }) {
   const [particles, setParticles] = useState(() => generateParticles(count));
   const [prevCount, setPrevCount] = useState(count);
-  
+
   if (count !== prevCount) {
     setPrevCount(count);
     setParticles(generateParticles(count));
   }
-  
+
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
       <style>
@@ -55,10 +55,10 @@ export function DataParticles({ count = 15 }: { count?: number }) {
             left: `${p.left}%`,
             top: `${p.top}%`,
             // @ts-ignore - CSS custom properties in style object
-            '--start-opacity': p.opacity,
-            '--duration': `${p.duration}s`,
-            '--delay': `${p.delay}s`,
-            '--drift': p.drift,
+            "--start-opacity": p.opacity,
+            "--duration": `${p.duration}s`,
+            "--delay": `${p.delay}s`,
+            "--drift": p.drift,
           }}
         />
       ))}

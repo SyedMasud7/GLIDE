@@ -1,23 +1,24 @@
-import { motion, AnimatePresence } from "framer-motion"
-import { useEffect, useState } from "react"
+import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useState } from "react";
 
+// Names of GLIDE features. They must not read as live events, because none are tracked here.
 const STATUS_MESSAGES = [
-  "ANALYZING PROFILE",
-  "MARKET SIGNAL DETECTED",
-  "SKILL GAP UPDATED",
-  "FORECAST REFRESHED",
-  "CAREER MATCH RECALCULATED",
-]
+  "PROFILE ANALYSIS",
+  "MARKET SIGNALS",
+  "SKILL GAPS",
+  "DEMAND FORECASTS",
+  "CAREER MATCHING",
+];
 
 export function LiveStatusTicker() {
-  const [currentIndex, setCurrentIndex] = useState(0)
+  const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % STATUS_MESSAGES.length)
-    }, 5000)
-    return () => clearInterval(interval)
-  }, [])
+      setCurrentIndex((prev) => (prev + 1) % STATUS_MESSAGES.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <div className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold tracking-widest uppercase text-muted-foreground backdrop-blur-md shadow-sm overflow-hidden group hover:bg-white/10 transition-colors">
@@ -44,5 +45,5 @@ export function LiveStatusTicker() {
         </AnimatePresence>
       </div>
     </div>
-  )
+  );
 }

@@ -91,8 +91,10 @@ def _response(candidate, row: Recommendation) -> RecommendationResponse:
         prerequisites=list(candidate.prerequisites),
         examStatus=candidate.exam_status,
         level=candidate.level,
+        matchScore=candidate.match_score,
         category=candidate.category,
         expectedOutcome=candidate.expected_outcome,
+        courses=list(candidate.courses),
     )
 
 

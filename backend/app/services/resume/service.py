@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from uuid import UUID
 
 from fastapi import UploadFile
@@ -56,7 +56,7 @@ def upload_resume(db: Session, profile: IndividualProfile, upload: UploadFile) -
             "parser": "basic-parser",
         }
         resume.status = "completed"
-        resume.processed_at = datetime.now(timezone.utc)
+        resume.processed_at = datetime.now(UTC)
         db.commit()
         db.refresh(resume)
         return resume
@@ -66,7 +66,7 @@ def upload_resume(db: Session, profile: IndividualProfile, upload: UploadFile) -
             analysis.status = "failed"
             analysis.error_message = str(exc)
         resume.status = "failed"
-        resume.processed_at = datetime.now(timezone.utc)
+        resume.processed_at = datetime.now(UTC)
         db.commit()
         raise
     except Exception:
@@ -81,7 +81,5 @@ def get_resume_for_profile(db: Session, profile_id: UUID, resume_id: UUID) -> Re
 
 def list_resumes_for_profile(db: Session, profile_id: UUID) -> list[Resume]:
     return list(
-        db.scalars(
-            select(Resume).where(Resume.profile_id == profile_id).order_by(Resume.uploaded_at.desc())
-        )
+        db.scalars(select(Resume).where(Resume.profile_id == profile_id).order_by(Resume.uploaded_at.desc()))
     )

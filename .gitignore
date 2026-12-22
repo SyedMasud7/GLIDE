@@ -53,3 +53,10 @@ htmlcov/
 # Machine-specific launcher bundles
 Launch GLIDE.app/
 Stop GLIDE.app/
+
+# Local test notes that describe a real person's account or resume
+docs/PASS_12_2_MARKET_PROVIDER_PROFILE_TEST.md
+docs/REAL_USER_ACCEPTANCE_TEST.md
+
+# Personal portfolio page; it is published from its own repository
+portfolio-site/

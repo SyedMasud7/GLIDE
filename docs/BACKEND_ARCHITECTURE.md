@@ -1,16 +1,9 @@
 # GLIDE Backend Architecture
 
-This document describes the backend foundation, initial database schema,
-authentication system, profile APIs, safe resume ingestion, the first
-career-agnostic NLP extraction layer, deterministic career intelligence from
-Pass 6, the personalized recommendation engine from Pass 7, and the
-location-aware market intelligence layer from Pass 8, and the independent
-demand forecasting layer from Pass 9, and the organisation intelligence layer
-from Pass 10. It follows
-the API boundary in
-[API_CONTRACT.md](API_CONTRACT.md) and the repository-wide choices in
-[ARCHITECTURE.md](../ARCHITECTURE.md). Frontend integration and production
-hardening remain deferred.
+Longer notes on each backend service, for readers who want more than the
+[architecture overview](ARCHITECTURE.md). "Pass" numbers refer to the stages in
+the [development plan](DEVELOPMENT_PLAN.md). The website uses this API through
+[API_CONTRACT.md](API_CONTRACT.md).
 
 ## Structure
 
@@ -21,32 +14,35 @@ backend/
 │   ├── core/                   # settings, password hashing, JWT helpers
 │   ├── db/                     # SQLAlchemy base, engine, and dependencies
 │   ├── models/                 # SQLAlchemy domain models
-│   ├── schemas/                # Initial Pydantic contract schemas
+│   ├── schemas/                # Pydantic request and response schemas
 │   ├── api/
 │   │   ├── health.py           # Process health endpoints
 │   │   └── v1/routers/         # Versioned domain router boundaries
-│   └── services/               # Authentication, profile, resume, NLP, future services
-│       ├── resume/             # Safe storage and PDF/DOCX extraction
+│   └── services/               # Business rules, one folder per feature
+│       ├── resume/             # Safe storage, PDF/DOCX extraction, ATS export
 │       ├── nlp/                # Taxonomy matching and structured extraction
 │       ├── career/             # Matching, readiness, gaps, and reference data
 │       ├── recommendations/    # Roadmaps, projects, certifications, pathways
 │       ├── market/             # Context, locations, providers, and signals
-│       └── forecasting/        # Validation and transparent demand estimates
+│       ├── forecasting/        # Validation and transparent demand estimates
+│       ├── organisation/       # Organisation insights
+│       ├── portfolio/          # Portfolio items and publishing
+│       └── simulator/          # What-if scenarios
 ├── migrations/                 # Alembic environment and schema revisions
-├── tests/                      # Backend pytest smoke tests
+├── tests/                      # Backend tests
 ├── alembic.ini
 ├── requirements.txt
 └── .env.example
 ```
 
-The version-one router boundaries remain `auth`, `users`, `profiles`, `career`,
-`resume`, `market`, `organisation`, and `recommendations`. Pass 6 implements
+The version-one routers are `auth`, `profiles`, `portfolio`, `career`,
+`recommendations`, `resume`, `market`, `organisation` and `simulator`. `users`
+is an empty placeholder with no endpoints. Pass 6 implements
 authenticated career recommendations, match details, skill gaps, and
 readiness. Pass 7 adds profile-scoped learning, certification, project,
 pathway, and next-best-move recommendations. Pass 8 adds Individual-
 authenticated market signals, Pass 9 adds independent demand forecasting, and
-Pass 10 adds organisation-only intelligence; frontend integration remains
-deferred.
+Pass 10 adds organisation-only intelligence.
 
 ## Request flow
 
@@ -63,8 +59,7 @@ FastAPI app → CORS → /health or /api/v1 router
 ```
 
 Routers should remain thin. Request validation and response schemas belong in
-`app/schemas`; orchestration belongs in `app/services`; database access should
-be introduced behind dependencies and repositories as domain work arrives.
+`app/schemas`; business rules and database queries belong in `app/services`.
 
 ## Configuration
 
@@ -81,11 +76,13 @@ are:
 - `FRONTEND_URL`: one or more comma-separated browser origins for CORS.
 - `RESUME_STORAGE_DIR`: local storage root for generated resume keys.
 - `RESUME_MAX_SIZE_BYTES`: streaming upload limit, default 10 MB.
+- `MARKET_PROVIDER`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`,
+  `MARKET_CACHE_TTL_SECONDS`: optional live job data.
 
 Copy `.env.example` to `.env` locally and replace placeholders. Real secrets
-must remain outside source control. Staging and production require a
-`SECRET_KEY` of at least 32 characters; rotate the local development key before
-deploying.
+must remain outside source control. In staging and production the API refuses to
+start with a weak `SECRET_KEY`, the default database address or a local
+`FRONTEND_URL`.
 
 ## Database architecture
 
@@ -94,9 +91,8 @@ creates the engine and `SessionLocal` factory from `DATABASE_URL`; importing the
 application does not establish a database connection. `app/db/dependencies.py`
 provides a `get_db` generator that closes each request session reliably.
 
-The PostgreSQL schema contains 23 domain tables plus Pass 4 profile/resume,
-Pass 5 skill evidence, and Pass 6 career taxonomy metadata/reference data.
-UUID primary keys are
+The PostgreSQL schema contains 32 tables, listed in
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md). UUID primary keys are
 generated by the application, timestamps are timezone-aware, JSON payloads use
 PostgreSQL `JSONB`, and all domain tables are registered in `Base.metadata`.
 The schema stores resume metadata, SHA-256 content hashes, extracted text,
@@ -111,8 +107,9 @@ configured storage and are never stored in PostgreSQL.
 - Organisation: `organisation_accounts` and `organisation_profiles`.
 - Career intelligence: `career_domains`, `careers`,
   `career_skill_requirements`, and `skill_gaps`.
-- Portfolio and learning: `portfolio_projects`, `learning_items`, and
-  `recommendations`.
+- Portfolio and learning: `portfolios`, `portfolio_projects`, `learning_items`,
+  and `recommendations`.
+- Simulator: `simulator_scenarios`.
 - Market and location: `locations` and `market_signals`.
 - Resume and analytics: `resumes`, `resume_analyses`, and
   `career_readiness_snapshots`.
@@ -141,7 +138,7 @@ and career-agnostic.
 
 `backend/migrations/env.py` imports the shared declarative metadata and
 injects the environment-driven URL. The first reviewed revision is
-`68492802c580_create_initial_glide_schema.py`; it creates all 23 domain tables,
+`68492802c580_create_initial_glide_schema.py`; it creates the first 23 tables,
 foreign keys, unique constraints, and indexes. Authentication fields are added
 by `490f1ba69496_add_authentication_account_fields.py`, and Pass 4 fields by
 `0b3149f88a6d_add_profile_and_resume_ingestion_fields.py`, followed by
@@ -156,8 +153,9 @@ market-signal provenance fields and controlled reference locations/signals.
 Pass 9 adds revision `f29a6c7d8e90_add_forecast_reference_history.py`, which
 adds controlled monthly role/skill reference history in the existing
 `market_signals` table; no forecasting table is introduced.
-The live database must report revision `f29a6c7d8e90 (head)` before application
-deployment.
+Later revisions add Pass 12 market metadata, simulator scenarios and, most
+recently, portfolio publishing (`e5c1a7d93b42`). Before deployment,
+`alembic current` must report the same revision as `alembic heads`.
 
 ## Profile and resume boundaries
 
@@ -256,21 +254,19 @@ the other account must authenticate separately.
 
 The canonical API namespace is `/api/v1`, matching [API_CONTRACT.md](API_CONTRACT.md).
 `/health` remains available for simple platform probes, and the same process
-health response is also exposed at `/api/v1/health`. The existing frontend is
-not modified in this pass; its current API client remains a mock boundary until
-an explicit integration pass. Auth routes include individual and organisation
+health response is also exposed at `/api/v1/health`. Auth routes include individual and organisation
 register, login, logout, session, `me`, and account-scoped profile lookups.
 
-## Future ML/NLP locations
+## Where related code belongs
 
-Resume text extraction currently lives behind `app/services/resume/`; NLP
-providers belong there and under the repository's `ml/` boundary. Career scoring
+Resume text extraction lives in `app/services/resume/` and text analysis in
+`app/services/nlp/`. Career scoring
 and skill-gap logic live behind `app/services/career/`; market aggregation and
-forecasting belong behind `app/services/market/`; organisation analytics belong
+forecasting live behind `app/services/market/` and
+`app/services/forecasting/`; organisation analytics live
 behind `app/services/organisation/`; recommendation orchestration and
 controlled reference data live behind `app/services/recommendations/`. Large
-model and paid external market-data dependencies are deliberately absent from
-Passes 8–10.
+model and paid external market-data dependencies are deliberately absent.
 
 ## Market intelligence architecture
 
@@ -283,7 +279,9 @@ override; the caller cannot provide an account or profile ID.
 `MarketContext` is the typed boundary for location, domain, career, experience,
 selected skills, and the requested date window. `location_service.py` maps
 aliases such as Bangalore/Bengaluru to seeded canonical locations and preserves
-unknown cities as unsupported locations rather than substituting another city.
+unknown cities rather than substituting another city. In the Individual portal a
+city without reference signals returns an empty result with a notice; Organisation
+views use the overall reference baseline and say so.
 
 `MarketDataProvider` is the extension point for verified/open providers.
 `ReferenceMarketDataProvider` reads PostgreSQL `market_signals` as the safe
@@ -308,15 +306,14 @@ remains `MARKET_PROVIDER=reference`; a local response is therefore labelled
 `market_signals` stores provider URL, external ID, retrieval time, freshness,
 employment type, and raw opening count without changing ownership.
 
-Certification recommendations use `app/services/certifications/provider.py`.
+Certification recommendations use `app/services/certifications/catalog.py`.
 The official catalog stores provider-owned URLs, prerequisites, exam-status
 notes, price/currency only where an official source publishes an unambiguous
 fee, and explicit `verified`/freshness fields. Source-linked records are not
-represented as independently verified. The established GLIDE catalog remains
-an explicit reference-only fallback for careers without an official record.
+represented as independently verified. Every career has at least four entries.
 
 The authenticated `/api/v1/simulator/run` route calls
-`app/services/simulator.py`. It clones profile evidence in memory, applies
+`app/services/simulator/service.py`. It clones profile evidence in memory, applies
 recognized hypothetical skills only within the scenario, and feeds the
 existing readiness/matching/gap engines. It never persists scenario skills or
 calculates compensation from an invented salary table. For India it reports
@@ -360,6 +357,9 @@ services in `app/services/organisation/` reuse the shared career, skill,
 location, and `market_signals` taxonomy. They do not query individual profiles,
 resumes, experiences, or private skill evidence.
 
+Colleges are handled separately by `app/services/institution/`; see
+[ARCHITECTURE.md](ARCHITECTURE.md#higher-education).
+
 There is currently no employee/workforce table. Consequently, capability
 coverage, concentration, readiness trends, role demand, and gap radar values
 are deterministic anonymized reference scenarios derived from organisation
@@ -401,8 +401,7 @@ Recommendation lifecycle states are `recommended`, `saved`, `started`,
 profile ownership and recommendation type, preventing cross-user or
 cross-category updates. Official-source certification entries carry source and
 freshness metadata and are not marked verified until a provider check is
-recorded. The fallback catalog is explicitly labelled controlled GLIDE
-reference data; it is not a verified external claim.
+recorded.
 
 The engine is deliberately lightweight and local. It does not require an LLM,
 paid API, Redis, or another infrastructure service. It should be replaced or
