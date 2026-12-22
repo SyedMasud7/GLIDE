@@ -106,6 +106,11 @@ Open <http://localhost:5173>. Interactive API documentation is at
 - Uploaded resumes are stored on the server's disk, so hosting needs a
   persistent disk or an object-storage adapter.
 
+## Credits
+
+Designed and developed by Syed Masud. Project teammate: Ullas K Gowda. Department of
+Artificial Intelligence and Data Science, Global Academy of Technology, Bengaluru.
+
 ## License
 
 [MIT](LICENSE). The hiring figures from Naukri JobSpeak, the linked courses and
