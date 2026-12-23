@@ -169,9 +169,9 @@ Further checks on a running copy:
 1. License: MIT, in `LICENSE`.
 2. The author email stored in the three commits becomes public. Decide whether
    that is acceptable before the first push.
-3. Push only the `main` branch, for example `git push origin main`. A local tool
-   checkpoint (`refs/codex/...`) contains the two private notes, and
-   `git push --mirror` would upload it.
+3. Push only the `main` branch, for example `git push origin main`. Local
+   checkpoints on this computer contain the two private notes, and
+   `git push --mirror` would upload them.
 4. Decide whether `backend/check_domains.py` and
    `backend/check_upload_response.py`, two small scratch scripts, belong in the
    repository.
@@ -202,7 +202,7 @@ Further checks on a running copy:
 Compared with the last commit (`d4d2079`): 124 files created, 111 modified, 42 moved
 and 11 deleted. Deleted files remain in the Git history and the backup.
 
-**Written by the project owner before this work and kept:** `AGENTS.md` changes,
+**Written by the project owner before this work and kept:** `CONTRIBUTING.md` changes,
 `backend/check_domains.py`, `backend/check_upload_response.py`,
 `docs/GLIDE_CODEBASE_ANALYSIS.md` and the `docs/PASS_12_...` reports.
 

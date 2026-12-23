@@ -1,4 +1,4 @@
-# GLIDE Project Instructions
+# Contributing to GLIDE
 
 This file is the authoritative, persistent engineering guidance for GLIDE.
 Read it before starting project work, then read the relevant documentation for

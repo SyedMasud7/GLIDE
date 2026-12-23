@@ -1,6 +1,6 @@
 # Development guidelines
 
-[AGENTS.md](../AGENTS.md) holds the full project rules. This is the short
+[CONTRIBUTING.md](../CONTRIBUTING.md) holds the full project rules. This is the short
 version.
 
 ## Principles

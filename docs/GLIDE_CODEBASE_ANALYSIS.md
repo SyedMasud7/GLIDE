@@ -283,7 +283,7 @@ GLIDE/
 ├── data/                           # Reserved data boundary; no runtime data tree yet
 ├── tests/                          # Reserved cross-service test boundary
 ├── ARCHITECTURE.md, PROJECT_SPEC.md, README.md
-└── AGENTS.md                       # Repository working rules
+└── CONTRIBUTING.md                 # Repository working rules
 ```
 
 `node_modules`, build output, caches, and local upload storage are intentionally
