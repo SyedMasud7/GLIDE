@@ -48,6 +48,13 @@ export function levelToPercent(level: unknown): number {
   return typeof level === "string" ? (LEVEL_PERCENT[level.trim().toLowerCase()] ?? 0) : 0;
 }
 
+export interface SkillStrength {
+  skill: string;
+  level: string | null;
+  percent: number | null;
+  evidence: string[];
+}
+
 const READINESS_LABELS: Record<string, string> = {
   requiredSkillCoverage: "Required Skill Coverage",
   proficiency: "Proficiency",
@@ -71,6 +78,7 @@ function mapCareer(item: any): Career {
     missingSkills: item.missingSkills,
     confidence: item.matchScore >= 80 ? "High" : item.matchScore >= 60 ? "Medium" : "Developing",
     whyMatch: item.explanation,
+    description: item.careerDescription ?? undefined,
     demand: "Reference signal",
     growth: undefined,
     openings: undefined,
@@ -280,6 +288,14 @@ export const careerService = {
       )
     ).data;
     return (data.recommendations || []).map(mapRecommendation);
+  },
+  /** Each skill's own level, moved within that level by projects and resume evidence. */
+  async getSkillStrengths(): Promise<SkillStrength[]> {
+    return (
+      await apiClient.get<{ skills: SkillStrength[] }>("/api/v1/career/skill-strength", {
+        authContext: "individual",
+      })
+    ).data.skills;
   },
   /** Scores recorded for the main target career, oldest first. */
   async getReadinessHistory(): Promise<ReadinessPoint[]> {

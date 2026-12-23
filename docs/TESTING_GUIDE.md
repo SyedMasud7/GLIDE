@@ -30,8 +30,8 @@ are not in the default `python3`.
 | `acceptance.spec.ts` | Seven people and three organisations, each through a whole portal |
 | `accounts.spec.ts` | Sign-up, onboarding with a resume upload, sign-out, settings, separation between accounts |
 | `ats-resume.spec.ts` | Generate, edit and download an ATS resume |
-| `career-tools.spec.ts` | Simulator, Copilot, certifications, landing page |
-| `institution.spec.ts` | College setup, filters, group results, goals and free courses |
+| `career-tools.spec.ts` | Simulator, Copilot, skill levels, certifications, landing page |
+| `institution.spec.ts` | College setup, filters, group results, goals, free courses and the Organisation Copilot |
 | `portfolio.spec.ts` | Create, publish, visit while signed out, unpublish, import |
 | `pages.spec.ts` | Every page on desktop, tablet and phone: no errors, failed requests or sideways scrolling |
 

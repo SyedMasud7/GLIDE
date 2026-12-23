@@ -170,7 +170,7 @@ Context can be passed via Query Parameters `?domain=...&targetCareer=...` or inf
 - **Method**: `GET`
 - **Route**: `/api/v1/career/recommendations`
 - **Query Params**: `domain` (optional), `targetCareer` (optional)
-- **Response**: `{ "recommendations": [ { "id": "...", "role": "...", "domain": "Engineering", "matchScore": 78, "components": { "skillMatch": 82, "educationAlignment": 70, "experienceAlignment": 40, "interestAlignment": 80, "targetAlignment": 50 }, "missingSkills": [], "matchedSkills": [], "reasons": [], "explanation": "..." } ] }`
+- **Response**: `{ "recommendations": [ { "id": "...", "role": "...", "domain": "Engineering", "matchScore": 78, "components": { "skillMatch": 82, "educationAlignment": 70, "experienceAlignment": 40, "interestAlignment": 80, "targetAlignment": 50 }, "missingSkills": [], "matchedSkills": [], "reasons": [], "explanation": "...", "careerDescription": "..." } ] }`
 
 Recommendations are ranked deterministic profile-based estimates across the seeded multi-domain career taxonomy. They are not labour-market claims or hiring predictions.
 
@@ -187,6 +187,16 @@ Recommendations are ranked deterministic profile-based estimates across the seed
 - **Response**: `{ "careerId": "...", "career": "...", "gaps": [ { "skillId": "...", "skill": "...", "category": "...", "importance": "high", "requirementType": "required", "currentLevel": null, "targetLevel": "proficient", "gap": 1, "priority": "critical", "rationale": "..." } ] }`
 
 Missing proficiency is represented as `null`; the service does not invent a current level.
+
+### Skill Strength
+- **Method**: `GET`
+- **Route**: `/api/v1/career/skill-strength`
+- **Auth**: Required (Individual)
+- **Response**: `{ "skills": [ { "skill": "Python", "level": "Intermediate", "percent": 72, "evidence": ["2 projects", "7 resume mentions"] } ] }`, strongest first
+
+`percent` starts from the level the person chose. Published projects, resume mentions,
+work experience and certificates move it up, at most halfway to the next level. It is
+`null` when no level is set. It is for display; match and readiness use the chosen level.
 
 ### Career Readiness
 - **Method**: `GET`

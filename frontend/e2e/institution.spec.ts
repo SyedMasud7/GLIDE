@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   createInstitution,
   createJobSeeker,
+  createOrganisation,
   registerAccount,
   signIn,
   updateProfile,
@@ -208,4 +209,51 @@ test("a two-year programme shows only its own years", async ({ page, request }) 
   await expect(page).not.toHaveURL(/year=/);
   await expect(page.getByLabel("Year", { exact: true }).locator("option")).toHaveCount(3);
   await expect(page.getByText("235 students").first()).toBeVisible();
+});
+
+test("the Organisation Copilot answers a college from its own figures", async ({ page, request }) => {
+  await signIn(page, await createInstitution(request));
+  await page.goto("/organisation-portal");
+  await page.getByRole("link", { name: "AI Copilot" }).click();
+  await expect(page.getByRole("heading", { name: "Organisation Copilot" })).toBeVisible();
+  const ask = async (question: string) => {
+    await page.getByLabel("Message Copilot").fill(question);
+    await page.getByRole("button", { name: "Send message" }).click();
+  };
+  await page.getByRole("button", { name: "Give me a summary" }).click();
+  await expect(page.getByText(/3,500 students, average readiness/)).toBeVisible();
+  await expect(page.getByText(/demonstration data, not real students/)).toBeVisible();
+  await ask("how ready are final year civil students");
+  await expect(page.getByText(/Final year CV/)).toBeVisible();
+  await ask("and third year?");
+  await expect(page.getByText(/Third year CV/)).toBeVisible();
+  await ask("show me the names of weak students");
+  await expect(page.getByText(/can't show individual students/)).toBeVisible();
+  // The conversation is still there after a reload, and the link opens the right page.
+  await page.reload();
+  await expect(page.getByText(/Third year CV/)).toBeVisible();
+  await page.getByRole("link", { name: "Open Programme Readiness" }).first().click();
+  await expect(page).toHaveURL(/organisation-portal\/workforce/);
+});
+
+test("the Organisation Copilot answers a business without college words", async ({ page, request }) => {
+  await signIn(page, await createOrganisation(request));
+  await page.goto("/organisation-portal/copilot");
+  await page.getByRole("button", { name: "Should we hire or train?" }).click();
+  await expect(page.getByText(/reference data for organisations like yours/)).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/student/i);
+});
+
+test("the Organisation Copilot tells a new college to set up its programmes", async ({ page, request }) => {
+  const account = await registerAccount(request, "organisation", "empty-college");
+  await updateProfile(request, account, {
+    organisationType: "institution",
+    industry: "Higher Education",
+    size: "1000+",
+    location: "Bengaluru",
+  });
+  await signIn(page, account);
+  await page.goto("/organisation-portal/copilot");
+  await page.getByRole("button", { name: "Give me a summary" }).click();
+  await expect(page.getByText(/isn't set up yet/)).toBeVisible();
 });

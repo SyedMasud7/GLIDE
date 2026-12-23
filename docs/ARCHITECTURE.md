@@ -110,10 +110,25 @@ AutoCAD towards CAD, up to the level "working". The person's own entry always wi
 The weights are product decisions. They have not been validated against hiring
 outcomes.
 
-**Career Copilot** follows written rules, without a language model. It handles small
-talk, remembers what the last answer was about, runs a practice interview, and fills
-its answers with the person's own data. When it does not know something, it says so.
-Someone in distress is pointed to Tele-MANAS before anything else.
+**Skill strength** is the percentage on the Skill Matrix page. It starts from the level
+the person chose and moves up with projects, resume mentions, work and certificates, at
+most halfway to the next level. It is for display only; match and readiness keep using
+the chosen level. The rules are in `services/career/skill_strength.py`.
+
+**Copilot** has two parts and no language model. A small text classifier
+(`lib/data/intentModel.ts`) recognises what a question is about. It learns in the browser
+from the example questions in `copilotExamples.ts` and `orgCopilotExamples.ts`: words,
+word pairs and letter groups become TF-IDF values, and softmax regression learns which
+of them point to which topic. Fixed rules then write the answer from the account's own
+data. When a question is unclear it offers three likely ones, and when it is off topic it
+says so. `tests/copilotQuestions.json` holds questions that are kept apart from the
+examples; at least 90% must reach the right topic. To teach a new wording, add it to the
+examples, not to that file.
+
+The Career Copilot also handles small talk, remembers the last answer and runs a practice
+interview. Someone in distress is pointed to Tele-MANAS before anything else. The
+Organisation Copilot answers for a whole college, a programme or a year, or for a
+business. It labels demonstration and reference data and never shows individual people.
 
 **Career Simulator** scores a temporary copy of the profile. Only the scenario's
 inputs are saved, never the profile.

@@ -8,6 +8,7 @@ import {
   BarChart,
   Target,
   Zap,
+  Sparkles,
   ChevronDown,
   Menu,
   X,
@@ -245,6 +246,12 @@ export function OrgAppLayout() {
                 icon={<Zap className="w-4 h-4" />}
                 label={pages.signals}
                 isActive={location.pathname === "/organisation-portal/signals"}
+              />
+              <NavItem
+                to="/organisation-portal/copilot"
+                icon={<Sparkles className="w-4 h-4" />}
+                label="AI Copilot"
+                isActive={location.pathname === "/organisation-portal/copilot"}
               />
             </div>
 

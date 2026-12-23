@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap, Layers, ChevronRight, Target, CheckCircle2 } from "lucide-react";
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { DataParticles } from "../../components/effects/DataParticles";
 import { useAuth } from "../../lib/useAuth";
@@ -49,15 +50,33 @@ export function SkillIntelligence() {
       .catch((reason) => setError(reason instanceof Error ? reason.message : "Skill gap data unavailable"));
   }, [userProfile.targetCareer, userProfile.careerDomain, userProfile.skills]);
 
+  const { data: measured } = useQuery({
+    queryKey: ["skill-strength", userProfile.id, userProfile.skillLevels],
+    queryFn: () => careerService.getSkillStrengths(),
+    retry: false,
+  });
+
   if (!userProfile.targetCareer)
     return <ChooseTargetCareer message="Skill gaps are measured against one authenticated target career." />;
 
   // Skills recorded on the profile, and target requirements with no evidence yet
   // Strongest first; between equal levels, skills the target career needs come first.
   const neededSkills = new Set(gaps.map((gap) => gap.skill));
+  const measuredSkills = new Map(measured?.map((item) => [item.skill, item]));
   const strengths = domainSkills
-    .map((skill) => ({ skill, level: userProfile.skillLevels?.[skill], needed: neededSkills.has(skill) }))
-    .sort((a, b) => levelToPercent(b.level) - levelToPercent(a.level) || Number(b.needed) - Number(a.needed));
+    .map((skill) => {
+      const level = userProfile.skillLevels?.[skill];
+      const strength = measuredSkills.get(skill);
+      return {
+        skill,
+        level,
+        // The chosen level alone is shown until the evidence has loaded.
+        percent: Math.round((level && strength?.percent) || levelToPercent(level)),
+        evidence: level ? [level, ...(strength?.evidence ?? [])] : (strength?.evidence ?? []),
+        needed: neededSkills.has(skill),
+      };
+    })
+    .sort((a, b) => b.percent - a.percent || Number(b.needed) - Number(a.needed));
   // Setting levels comes first for as long as one is missing.
   const hasUnsetLevels = strengths.some((item) => !item.level);
   const openGaps = gaps.filter((gap) => gap.gap > 0);
@@ -66,7 +85,7 @@ export function SkillIntelligence() {
     .map((gap) => ({ label: gap.skill, level: 0, recorded: false, isGap: true, needed: true }));
   const skillNodes = strengths.map((item) => ({
     label: item.skill,
-    level: levelToPercent(item.level),
+    level: item.percent,
     recorded: Boolean(item.level),
     isGap: false,
     needed: item.needed,
@@ -239,10 +258,17 @@ export function SkillIntelligence() {
                 <ProficiencyBar
                   key={item.skill}
                   label={item.skill}
-                  value={item.level ? levelToPercent(item.level) : null}
+                  value={item.level ? item.percent : null}
+                  evidence={item.evidence}
                   delay={0.4 + index * 0.1}
                 />
               ))}
+              {strengths.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Each value starts from the level you chose. Projects, resume mentions, work and certificates
+                  move it up within that level.
+                </p>
+              )}
             </div>
           </div>
 
@@ -283,6 +309,8 @@ export function SkillIntelligence() {
           </div>
         </motion.div>
       </div>
+
+      {!hasUnsetLevels && <SkillLevelPanel />}
     </div>
   );
 }

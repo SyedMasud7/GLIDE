@@ -25,7 +25,8 @@ in `backend/tests/fixtures/resumes`, never a real resume.
 - [ ] **Career Simulator**: add a skill and choose **Run Simulation**. The real
       profile does not change.
 - [ ] **AI Copilot**: ask "What should I learn next?" The answer uses the
-      account's own results.
+      account's own results. In the Organisation portal, ask "How ready are final year
+      CSE students?" and then "and third year?"
 
 ## 3. ATS resume export
 

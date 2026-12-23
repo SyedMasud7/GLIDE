@@ -36,7 +36,8 @@ science, teaching, design, media, hospitality and agriculture.
 | Area | Source |
 | --- | --- |
 | Profile, resume, portfolio, scenarios | Real data entered by the signed-in user |
-| Career match, readiness, recommendations, Copilot | Fixed rules over that data. No trained model and no LLM |
+| Career match, readiness, recommendations | Fixed rules over that data. No trained model and no LLM |
+| Copilot in both portals | A small classifier trained on example questions finds the topic; fixed rules write the answer from the account's own data. No LLM |
 | Hiring in your city, fields and skills | Published figures from the Naukri JobSpeak report, updated by hand |
 | College placement results | Totals the college enters from its own published records |
 | Six-month hiring forecast | Calculated from those published city figures; its usual error is shown |

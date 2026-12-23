@@ -1,10 +1,28 @@
 import {
   buildCopilotResponse,
-  detectCopilotIntent,
+  validGaps,
   generateId,
   type CopilotContext,
   type CopilotMessage,
 } from "./copilot.ts";
+import {
+  adviceFor,
+  careerReply,
+  careersReply,
+  helpReply,
+  higherStudiesReply,
+  jobSearchReply,
+  placementReply,
+  privacyReply,
+  scoreMethodReply,
+  softSkillsReply,
+  strengthsReply,
+  studyPlanReply,
+  withArticle,
+} from "./copilotAnswers.ts";
+import { CAREER_EXAMPLES, OFF_TOPIC_EXAMPLES } from "./copilotExamples.ts";
+import { definitionTerms, explain, meaningOf } from "./glossary.ts";
+import { plainText as clean, trainIntentModel } from "./intentModel.ts";
 
 /**
  * Free, local conversation rules. Facts come only from the signed-in person's GLIDE data;
@@ -22,7 +40,18 @@ export type Topic =
   | "resume"
   | "portfolio"
   | "motivation"
-  | "simulator";
+  | "simulator"
+  | "strengths"
+  | "careers"
+  | "score_method"
+  | "study_plan"
+  | "job_search"
+  | "placement_prep"
+  | "soft_skills"
+  | "higher_studies"
+  | "salary"
+  | "help"
+  | "privacy";
 
 export interface ChatContext extends CopilotContext {
   firstName?: string;
@@ -39,15 +68,91 @@ export interface ChatContext extends CopilotContext {
   };
   certifications?: Array<{ name: string; provider: string; fit: number }>;
   courses?: Record<string, Array<{ title: string; provider: string }>>;
+  /** Strongest first. */
+  strengths?: Array<{ skill: string; percent: number | null; evidence: string[] }>;
+  /** Best match first. */
+  careers?: Array<{
+    role: string;
+    match: number;
+    matched: string[];
+    missing: string[];
+    description?: string;
+  }>;
 }
 
-interface Reply {
+export interface Reply {
   text: string;
   /** What this reply was about, so that "why?" and "tell me more" make sense. */
   topic?: Topic;
   /** What "yes" means after this reply. */
   offer?: Topic;
+  link?: CopilotMessage["link"];
+  suggestions?: string[];
 }
+
+const guessTopic = trainIntentModel({ ...CAREER_EXAMPLES, off_topic: OFF_TOPIC_EXAMPLES });
+/** Below this a question is too unlike the examples to be answered. */
+const LIKELY = 0.3;
+/** Between this and LIKELY, Copilot asks what was meant instead of guessing. */
+const MAYBE = 0.14;
+/** Above this a question is clear enough to interrupt something else. */
+const SURE = 0.6;
+/** Words that point strongly to one topic add this much to the examples' own score. */
+const HINT = 0.25;
+const HINTS: Array<[RegExp, Topic]> = [
+  [/\b(mock|interview)/, "interview"],
+  [/\b(readiness|my score|how ready|(am i|i am) ready)\b/, "readiness"],
+  [/\b(calculat|formula|worked out|accurate|on what basis|same percent)/, "score_method"],
+  [/\b(salary|package|ctc|lpa|stipend|negotiat)/, "salary"],
+  [/\b(hiring|demand|vacanc|job market)/, "market"],
+  [/\bcertif/, "certifications"],
+  [/\b(resume|cv|cover letter)\b/, "resume"],
+  [/\bportfolio\b/, "portfolio"],
+  [/\b(simulat|what if|what happens if)/, "simulator"],
+  [/\b(intern|internships?|recruiter|referral|linkedin)\b/, "job_search"],
+  [/\b(placements?|aptitude|group discussion|coding round)\b/, "placement_prep"],
+  [/\b(english|viva|public speaking|on stage|confidence|confident)\b/, "soft_skills"],
+  [/\b(masters?|mba|mtech|ms|phd|gate|higher (studies|education))\b/, "higher_studies"],
+  [/\b(timetable|schedule|study plan|\d+ (day|week|month)s?( study)? plan)\b/, "study_plan"],
+  [/\bprojects?\b/, "project"],
+  [/\b(gaps?|missing|lack|lacking)\b/, "gaps"],
+  [/\b(strengths?|good at|best at|strong points?)\b/, "strengths"],
+  [/\b(private|privacy|secure|who can see|my data)\b/, "privacy"],
+];
+
+/** The topics that fit a question, best first. Off-topic questions rank under "off_topic". */
+function rankTopics(text: string) {
+  const hinted = new Set<string>(HINTS.filter(([pattern]) => pattern.test(text)).map(([, topic]) => topic));
+  return guessTopic(text)
+    .map(({ intent, confidence }) => ({
+      topic: intent,
+      score: confidence + (hinted.has(intent) ? HINT : 0),
+    }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/** A question Copilot can answer for each topic, offered when it isn't sure what was meant. */
+const SUGGESTED: Partial<Record<Topic, string>> = {
+  readiness: "How ready am I?",
+  score_method: "How is my score calculated?",
+  learn: "What should I learn next?",
+  study_plan: "Make me a 4-week plan",
+  gaps: "What are my skill gaps?",
+  strengths: "What are my strengths?",
+  careers: "Which careers suit me?",
+  market: "How is hiring in my city?",
+  project: "Suggest a project",
+  certifications: "Which certifications fit me?",
+  interview: "Practise an interview",
+  resume: "How do I improve my resume?",
+  portfolio: "What goes in my portfolio?",
+  simulator: "How does the Career Simulator work?",
+  job_search: "How do I find an internship?",
+  placement_prep: "How do I prepare for placements?",
+  soft_skills: "How do I speak with confidence?",
+  higher_studies: "Higher studies or a job?",
+  privacy: "Who can see my data?",
+};
 
 const INTERVIEW_QUESTIONS = [
   "Tell me about yourself in under a minute.",
@@ -56,6 +161,12 @@ const INTERVIEW_QUESTIONS = [
   "Why do you want to work as {career}?",
   "How would you explain {skill} to someone outside your field?",
   "What would you like to be better at, and what are you doing about it?",
+  "Tell me about a time you worked with a difficult teammate. What did you do?",
+  "You have two deadlines on the same day. How do you decide what to do first?",
+  "Tell me about a mistake you made and what you changed afterwards.",
+  "How have you used {skill} to get a real result?",
+  "Where do you want to be in three years?",
+  "Do you have any questions for us?",
 ];
 const INTERVIEW_TIPS = [
   "Good interviewers listen for a clear start and end, so keep it to present, past, future.",
@@ -64,17 +175,16 @@ const INTERVIEW_TIPS = [
   "Link your reason to something real you have built or studied.",
   "A short everyday example works better than a definition.",
   "Choose something true, then show the step you have already taken.",
+  "Never blame the other person. Say what you tried and how it ended.",
+  "Explain how you judged what mattered most, and whom you told.",
+  "Pick a real but small mistake, and spend most of the answer on what changed.",
+  "Say the problem, what you did with the skill, and what improved.",
+  "Talk about what you want to learn, and link it to this job.",
+  "Always have two questions ready, such as what the first three months look like.",
 ];
 
 const pick = (options: string[], turn: number) => options[turn % options.length];
 const signed = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toFixed(1))}%`;
-const clean = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[’']/g, "")
-    .replace(/[^\p{L}\p{N}+#./\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const CRISIS = /\b(kill myself|suicid|end my life|want to die|dont want to live|self harm|hurt myself)/;
 const CRISIS_REPLY =
@@ -83,7 +193,14 @@ const CRISIS_REPLY =
 function smallTalk(prompt: string, context: ChatContext, turn: number): Reply | null {
   const name = context.firstName ? `, ${context.firstName}` : "";
   const hello = context.firstName ? ` ${context.firstName}` : "";
-  if (/\b(stress|stressed|anxious|anxiety|overwhelm|depress|worried|scared|nervous|burn ?out)/.test(prompt))
+  // Stage fright and a rejected resume have their own, more useful answers.
+  const practical = /\b(resume|cv|speak|speaking|stage|present|presentations?|english|interview|viva)\b/.test(
+    prompt,
+  );
+  if (
+    !practical &&
+    /\b(stress|stressed|anxious|anxiety|overwhelm|depress|worried|scared|nervous|burn ?out)/.test(prompt)
+  )
     return {
       text: pick(
         [
@@ -95,7 +212,10 @@ function smallTalk(prompt: string, context: ChatContext, turn: number): Reply | 
       topic: "motivation",
       offer: "learn",
     };
-  if (/\b(sad|lonely|give up|useless|failure|failed|rejected|demotivat|hopeless|low today)/.test(prompt))
+  if (
+    !practical &&
+    /\b(sad|lonely|give up|useless|failure|failed|rejected|demotivat|hopeless|low today)/.test(prompt)
+  )
     return {
       text: `I'm sorry${name}. A rejection or a bad day says something about that day, not about you. You already have ${context.skills?.length ? `**${context.skills.length} skills** in your profile` : "a start here"}, and that counts. Want to look at what's going well?`,
       topic: "motivation",
@@ -149,7 +269,7 @@ function smallTalk(prompt: string, context: ChatContext, turn: number): Reply | 
       ),
     };
   if (
-    /\b(are you (a |an )?(real|human|robot|bot|ai|chatgpt|person)|who are you|what are you|your name)\b/.test(
+    /\b(are you (a |an )?(real|human|robot|bot|ai|chatgpt|person)|who are you|what are you$|your name)\b/.test(
       prompt,
     )
   )
@@ -222,13 +342,6 @@ function smallTalk(prompt: string, context: ChatContext, turn: number): Reply | 
     return {
       text: 'Sorry about that. I\'m limited, but I\'d like to get it right. Tell me in a few words what you were after, for example "courses for SQL" or "why is my readiness low".',
     };
-  if (
-    /\b(weather|cricket|ipl|movie|film|song|music|food|football|news|politic)/.test(prompt) &&
-    !/\b(career|job|course|skill|technolog|science|work)/.test(prompt)
-  )
-    return {
-      text: "I'd love to chat about that, but I only know your GLIDE data, so I'd be guessing. What I can do is help you take a break properly: when did you last step away from the screen? 🙂",
-    };
   return null;
 }
 
@@ -243,10 +356,12 @@ function readinessReply(context: ChatContext): Reply {
   const levels = context.unsetLevels
     ? ` One easy win: **${context.unsetLevels} skills have no level**. Set them honestly in the Skill Matrix, and the score will describe you better.`
     : "";
+  const advice = adviceFor(lowest.label);
   return {
-    text: `You're at **${Math.round(context.readiness.score)}%** for ${context.targetCareer}. Your strongest part is **${best.label}** (${Math.round(best.score)}%), and **${lowest.label}** (${Math.round(lowest.score)}%) holds you back most.${levels}\n\nIt's an estimate from your profile, not a promise about jobs. Want to see which skill to work on first?`,
+    text: `You're at **${Math.round(context.readiness.score)}%** for ${context.targetCareer}. Your strongest part is **${best.label}** (${Math.round(best.score)}%), and **${lowest.label}** (${Math.round(lowest.score)}%) holds you back most.${advice ? ` To raise it, ${advice}.` : ""}${levels}\n\nIt's an estimate from your profile, not a promise about jobs. Want to see which skill to work on first?`,
     topic: "readiness",
     offer: "learn",
+    link: { label: "Open Readiness Score", to: "/readiness" },
   };
 }
 
@@ -270,6 +385,7 @@ function marketReply(context: ChatContext): Reply {
     text: `${city}${career}${skill}\n\nThat's from ${hiring.sourceName}; it follows activity on one job site, not every job. Shall I suggest what to learn with this in mind?`,
     topic: "market",
     offer: "learn",
+    link: { label: "Open Market Pulse", to: "/market" },
   };
 }
 
@@ -277,7 +393,7 @@ function interviewReply(context: ChatContext, history: CopilotMessage[]): Reply 
   const asked = history.filter((message) => message.topic === "interview").length;
   const index = asked % INTERVIEW_QUESTIONS.length;
   const question = INTERVIEW_QUESTIONS[index]
-    .replace("{career}", `a ${context.targetCareer}`)
+    .replace("{career}", withArticle(context.targetCareer))
     .replace("{skill}", context.skills?.[0] ?? "your main subject");
   return {
     text: `Let's practise. Imagine I'm the interviewer:\n\n**${question}**\n\nType your answer as you would say it. I'll give you a tip and the next question. Say "stop" when you've had enough.`,
@@ -298,12 +414,16 @@ function interviewFollowUp(prompt: string, context: ChatContext, history: Copilo
       : words > 180
         ? "There's a lot in there. Try to say it in about a minute."
         : "Good length.";
-  const example = /\b(i|my)\b/.test(prompt) ? "" : ' Say "I" more, so your own part is clear.';
+  const example = !/\b(i|my)\b/.test(prompt)
+    ? ' Say "I" more, so your own part is clear.'
+    : words >= 15 && !/\d|\b(result|improved|reduced|increased|saved|won|finished|completed)\b/.test(prompt)
+      ? " Add one result, with a number if you honestly have one."
+      : "";
   return {
     text: `${length}${example} ${INTERVIEW_TIPS[(asked - 1) % INTERVIEW_TIPS.length]}\n\nNext one:\n\n**${INTERVIEW_QUESTIONS[
       asked % INTERVIEW_QUESTIONS.length
     ]
-      .replace("{career}", `a ${context.targetCareer}`)
+      .replace("{career}", withArticle(context.targetCareer))
       .replace("{skill}", context.skills?.[0] ?? "your main subject")}**`,
     topic: "interview",
   };
@@ -329,17 +449,22 @@ function skillReply(context: ChatContext, skill: string): Reply {
   const has = context.skills?.some((item) => item.toLowerCase() === skill.toLowerCase());
   const needed = context.skillGaps?.some((gap) => gap.skill === skill);
   const hiring = context.hiring?.skills.find((item) => item.skill === skill);
+  const strength = context.strengths?.find((item) => item.skill === skill && item.percent != null);
+  const meaning = meaningOf(skill);
+  const level = strength
+    ? ` at **${Math.round(strength.percent ?? 0)}%**${strength.evidence.length ? ` (${strength.evidence.join(", ").toLowerCase()})` : ""}`
+    : "";
   return {
-    text: `**${skill}** ${has ? "is already in your profile" : "isn't in your profile yet"}${needed ? `, and ${context.targetCareer} needs it` : ""}.${hiring ? ` GLIDE lists it in ${hiring.careerCount} careers, where hiring is ${signed(hiring.changePercent)} on last year.` : ""}\n\nWant free courses for it?`,
+    text: `${meaning ? `${explain([skill])}\n\nIt` : `**${skill}**`} ${has ? `is already in your profile${level}` : "isn't in your profile yet"}${needed ? `, and ${context.targetCareer} needs it` : ""}.${hiring ? ` GLIDE lists it in ${hiring.careerCount} careers, where hiring is ${signed(hiring.changePercent)} on last year.` : ""}\n\nWant free courses for it?`,
     topic: "learn",
     offer: "learn",
   };
 }
 
-function answerTopic(topic: Topic, context: ChatContext, history: CopilotMessage[]): Reply {
+function answerTopic(topic: Topic, context: ChatContext, history: CopilotMessage[], question = ""): Reply {
   const data = (prompt: string) =>
     buildCopilotResponse(prompt, context.careerDomain, context.targetCareer, context);
-  const firstGap = context.skillGaps?.[0]?.skill;
+  const firstGap = validGaps(context.skillGaps)[0]?.skill;
   switch (topic) {
     case "readiness":
       return readinessReply(context);
@@ -347,11 +472,39 @@ function answerTopic(topic: Topic, context: ChatContext, history: CopilotMessage
       return marketReply(context);
     case "interview":
       return interviewReply(context, history);
+    case "strengths":
+      return strengthsReply(context);
+    case "careers":
+      return careersReply(context);
+    case "score_method":
+      return scoreMethodReply(context);
+    case "study_plan":
+      return studyPlanReply(context, question);
+    case "job_search":
+      // "Yes" to "want help writing the message?" asks for the message itself.
+      return jobSearchReply(context, question || "message");
+    case "placement_prep":
+      return placementReply(context);
+    case "soft_skills":
+      return softSkillsReply(question);
+    case "higher_studies":
+      return higherStudiesReply(context);
+    case "privacy":
+      return privacyReply();
+    case "help":
+      return helpReply();
+    case "salary":
+      return {
+        text: `I don't have trustworthy salary figures, so I won't guess. Your college's placement cell can tell you what recent graduates were offered.${/negotiat/.test(question) ? " When you get an offer, thank them, ask for a day to think, and compare the fixed pay, not only the total. If you ask for more, give one reason, such as a skill they need." : ""} Want to know how hiring is changing in your field instead?`,
+        topic,
+        offer: "market",
+      };
     case "gaps":
       return {
         text: `${data("skill gap")}\n\nShall I tell you which one to start with?`,
         topic,
         offer: "learn",
+        link: { label: "Open Skill Matrix", to: "/skills" },
       };
     case "project":
       return { text: data("project"), topic };
@@ -366,6 +519,7 @@ function answerTopic(topic: Topic, context: ChatContext, history: CopilotMessage
               )}\n\nA certificate supports a project; it doesn't replace one. Want a project idea too?`,
             topic,
             offer: "project",
+            link: { label: "Open Certifications", to: "/certifications" },
           }
         : { text: "I have no certifications listed for your career yet.", topic };
     }
@@ -374,26 +528,46 @@ function answerTopic(topic: Topic, context: ChatContext, history: CopilotMessage
         text: `Three things make the biggest difference:\n\n1. Start each point with what *you* did: built, tested, designed.\n2. Add one number or result where you honestly can.\n3. Use the exact skill names ${context.targetCareer} jobs use${firstGap ? `, but leave out ${firstGap} until you can show it` : ""}.\n\nGLIDE can build a clean version from your profile in Resume Intelligence. Want to practise talking about it?`,
         topic,
         offer: "interview",
+        link: { label: "Open Resume Intelligence", to: "/resume" },
       };
     case "portfolio":
       return {
         text: "A strong portfolio needs only two or three projects. For each one, say what problem you solved, what you did yourself, and what came out of it. Yours is private until you publish it in My Portfolio. Want an idea for your next project?",
         topic,
         offer: "project",
+        link: { label: "Open Portfolio Studio", to: "/portfolio" },
       };
     case "simulator":
       return {
         text: "Try the Career Simulator: add a skill or an internship, and it shows how your readiness would change and how many hours a week the learning needs. Want me to suggest a skill to test there?",
         topic,
         offer: "learn",
+        link: { label: "Open Career Simulator", to: "/simulator" },
       };
     default:
       return {
         text: `${data("what should i learn next")}${firstGap ? `\n\nShall I list free courses for ${firstGap}?` : ""}`,
         topic: "learn",
         offer: "learn",
+        link: { label: "Open Learning Roadmap", to: "/roadmap" },
       };
   }
+}
+
+/** Careers named in the question, in the order they are written. */
+function findCareers(prompt: string, context: ChatContext) {
+  let text = ` ${prompt} `;
+  const found: Array<[number, NonNullable<ChatContext["careers"]>[number]]> = [];
+  for (const career of [...(context.careers ?? [])].sort((a, b) => b.role.length - a.role.length)) {
+    const name = clean(career.role);
+    const match = [name, `${name}s`, name.replace(/engineer$/, "engineering")]
+      .map((phrase) => ` ${phrase} `)
+      .find((phrase) => text.includes(phrase));
+    if (!match) continue;
+    found.push([text.indexOf(match), career]);
+    text = text.replace(match, ` ${"_".repeat(match.length - 2)} `);
+  }
+  return found.sort((a, b) => a[0] - b[0]).map(([, career]) => career);
 }
 
 function findSkill(prompt: string, context: ChatContext): string | undefined {
@@ -408,7 +582,31 @@ function findSkill(prompt: string, context: ChatContext): string | undefined {
     .find((skill) => ` ${prompt} `.includes(` ${clean(skill)} `));
 }
 
+/** Two questions in one message, such as "how ready am I and what should I learn?". */
+function twoQuestions(prompt: string): string[] {
+  const parts = prompt
+    .split(
+      /[?!]\s+|\.\s+|,?\s+(?:and|also)\s+(?=what|which|how|where|suggest|show|tell|give|should|is|are|do|can)/i,
+    )
+    .map((part) => part.trim())
+    .filter((part) => part.split(/\s+/).length >= 3);
+  if (parts.length !== 2) return [];
+  const [first, second] = parts.map((part) => guessTopic(clean(part))[0]);
+  return first.confidence > SURE && second.confidence > SURE && first.intent !== second.intent ? parts : [];
+}
+
 export function chatReply(prompt: string, context: ChatContext, history: CopilotMessage[] = []): Reply {
+  const interviewing =
+    [...history].reverse().find((item) => item.role === "assistant")?.topic === "interview";
+  const parts = interviewing ? [] : twoQuestions(prompt);
+  if (parts.length) {
+    const [first, second] = parts.map((part) => oneReply(part, context, history));
+    return { ...second, text: `${first.text}\n\n—\n\n${second.text}` };
+  }
+  return oneReply(prompt, context, history);
+}
+
+function oneReply(prompt: string, context: ChatContext, history: CopilotMessage[]): Reply {
   const text = clean(prompt);
   const last = [...history].reverse().find((message) => message.role === "assistant");
   const turn = history.filter((message) => message.role === "assistant").length;
@@ -416,7 +614,10 @@ export function chatReply(prompt: string, context: ChatContext, history: Copilot
   // Someone in distress is answered before anything else, also in the middle of an interview.
   if (CRISIS.test(text)) return { text: CRISIS_REPLY };
   const stops = /^(stop|enough|quit|exit|no|done)\b/.test(text);
-  if (last?.topic === "interview" && (stops || text.split(" ").length > 3))
+  // A question that ends the interview is answered; anything longer is an answer to the interviewer.
+  const asksSomething =
+    /\?\s*$/.test(prompt) && (definitionTerms(prompt).length > 0 || guessTopic(text)[0].confidence > SURE);
+  if (last?.topic === "interview" && !asksSomething && (stops || text.split(" ").length > 3))
     return interviewFollowUp(text, context, history);
 
   if (
@@ -426,7 +627,7 @@ export function chatReply(prompt: string, context: ChatContext, history: Copilot
     const topic = last?.offer as Topic | undefined;
     // After "what to learn", yes means the courses for that skill.
     const skill = last
-      ? (findSkill(clean(last.content), context) ?? context.skillGaps?.[0]?.skill)
+      ? (findSkill(clean(last.content), context) ?? validGaps(context.skillGaps)[0]?.skill)
       : undefined;
     if (topic === "learn" && last?.topic === "learn" && skill) return coursesReply(context, skill);
     if (topic) return answerTopic(topic, context, history);
@@ -472,54 +673,57 @@ export function chatReply(prompt: string, context: ChatContext, history: Copilot
     return answerTopic(topic, context, history);
   }
 
-  if (/\b(interview|mock)\b/.test(text)) return answerTopic("interview", context, history);
-  if (
-    /\b(readiness|my score|how am i doing|my progress|(am i|i am) ready|how ready|good enough|improve my score)\b/.test(
-      text,
-    )
-  )
-    return answerTopic("readiness", context, history);
-  if (/\b(salary|package|ctc|lpa|pay|how much (will|can) i earn)\b/.test(text))
+  const terms = definitionTerms(prompt);
+  if (terms.length === 1 && context.skills !== undefined && skill === terms[0])
+    return skillReply(context, skill);
+  if (terms.length)
     return {
-      text: "I don't have trustworthy salary figures, so I won't guess. Your college's placement cell can tell you what recent graduates were offered. Want to know how hiring is changing in your field instead?",
-      offer: "market",
-    };
-  if (/\b(market|hiring|demand|jobs?|vacanc|opening|scope|future)\b/.test(text))
-    return answerTopic("market", context, history);
-  if (skill && /\b(course|learn|study|tutorial|resource|start|begin)/.test(text))
-    return coursesReply(context, skill);
-  if (/\b(certif)/.test(text)) return answerTopic("certifications", context, history);
-  if (/\b(resume|cv)\b/.test(text)) return answerTopic("resume", context, history);
-  if (/\bportfolio\b/.test(text)) return answerTopic("portfolio", context, history);
-  if (/\b(simulat|what if)\b/.test(text)) return answerTopic("simulator", context, history);
-  if (/\bintern(ship)?s?\b/.test(text))
-    return {
-      text: `Good thinking; related work raises your readiness for ${context.targetCareer} directly. Start with your placement cell, your teachers' contacts and small companies nearby. Keep one project ready to show. Shall we practise a question they may ask?`,
-      offer: "interview",
+      text: `${explain(terms)}${terms.length > 1 ? "" : "\n\nWant to know what else you should learn for your target career?"}`,
+      topic: "learn",
+      offer: terms.length > 1 ? undefined : "gaps",
     };
 
-  switch (detectCopilotIntent(prompt)) {
-    case "skill_gaps":
-      return answerTopic("gaps", context, history);
-    case "learning_next":
-    case "next_move":
-      return answerTopic("learn", context, history);
-    case "project":
-      return answerTopic("project", context, history);
-    case "career_context":
-      return {
-        text: buildCopilotResponse(prompt, context.careerDomain, context.targetCareer, context),
-        offer: "readiness",
-      };
-    case "general_help":
-      return {
-        text: "Lots of things! Ask me how ready you are, what to learn next, how hiring looks in your city, or which certificates fit. I can also run a mock interview, or we can just talk. What sounds good?",
-      };
-  }
-  if (skill) return skillReply(context, skill);
-  if (text.split(" ").length <= 2)
+  const careers = findCareers(text, context);
+  if (
+    careers.length > 1 ||
+    (careers.length === 1 &&
+      !/\b(hiring|demand|market|salary|pay|earn|package|interview|resume|certif\w*|project|plan)\b/.test(
+        text,
+      ))
+  )
+    return careerReply(context, careers.slice(0, 2));
+
+  if (/^what (if|happens if|would happen if)\b/.test(text)) return answerTopic("simulator", context, history);
+  const ranked = rankTopics(text);
+  const guess = ranked[0].score > LIKELY && ranked[0].topic !== "off_topic" ? ranked[0].topic : undefined;
+  // Naming a skill asks about that skill, not for general advice.
+  if (skill && /\b(course|learn|study|tutorial|resource|start|begin)/.test(text) && !/\bwhat if\b/.test(text))
+    return coursesReply(context, skill);
+  // A short question that names a skill is about that skill, unless it asks for something else.
+  const elsewhere: Array<Topic | undefined> = [
+    "project",
+    "certifications",
+    "interview",
+    "job_search",
+    "salary",
+  ];
+  if (skill && !/\b(what if|plan)\b/.test(text) && text.split(" ").length <= 7 && !elsewhere.includes(guess))
+    return skillReply(context, skill);
+  if (skill && !guess) return skillReply(context, skill);
+  if (
+    /\b(weather|cricket|ipl|movie|film|song|music|food|football|news|politic)/.test(text) &&
+    !/\b(career|job|course|skill|technolog|science|work)/.test(text)
+  )
     return {
-      text: 'Tell me a little more? For example, "how ready am I" or "help me practise an interview".',
+      text: "I'd love to chat about that, but I only know your GLIDE data, so I'd be guessing. What I can do is help you take a break properly: when did you last step away from the screen? 🙂",
+    };
+  if (guess) return answerTopic(guess, context, history, text);
+
+  const suggestions = ranked.flatMap(({ topic }) => (topic === "off_topic" ? [] : (SUGGESTED[topic] ?? [])));
+  if (ranked[0].topic !== "off_topic" && ranked[0].score > MAYBE)
+    return {
+      text: "I'm not sure I understood that. Did you mean one of these?",
+      suggestions: suggestions.slice(0, 3),
     };
   return {
     text: pick(
@@ -530,6 +734,7 @@ export function chatReply(prompt: string, context: ChatContext, history: Copilot
       turn,
     ),
     offer: "readiness",
+    suggestions: ["How ready am I?", "What should I learn next?", "What can you do?"],
   };
 }
 
@@ -554,5 +759,7 @@ export async function replyTo(
     timestamp: Date.now(),
     topic: reply.topic,
     offer: reply.offer,
+    link: reply.link,
+    suggestions: reply.suggestions,
   };
 }

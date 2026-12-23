@@ -3,11 +3,17 @@ export type MessageRole = "user" | "assistant";
 export interface CopilotMessage {
   id: string;
   role: MessageRole;
-  content: string; // May contain specific tokens like [CARD:TARGET_CAREER] or [CARD:LEARNING_SPRINT]
+  content: string; // May contain the token [CARD:TARGET_CAREER]
   timestamp: number;
   /** Subject of an answer and what "yes" refers to; used for follow-up questions. */
   topic?: string;
   offer?: string;
+  /** Programme and year an Organisation answer was about. */
+  focus?: { programmeId?: string; year?: number };
+  /** The page that shows more about the answer. */
+  link?: { label: string; to: string };
+  /** Questions the person can send with one click. */
+  suggestions?: string[];
 }
 
 export interface CopilotState {
@@ -132,9 +138,12 @@ function priorityRank(value?: string): number {
   return 3;
 }
 
-function validGaps(gaps: CopilotSkillGap[] | undefined): CopilotSkillGap[] {
+/** Skills still to learn or strengthen, most important first. */
+export function validGaps(gaps: CopilotSkillGap[] | undefined): CopilotSkillGap[] {
   return (gaps || [])
-    .filter((gap) => typeof gap.skill === "string" && gap.skill.trim().length > 0)
+    .filter(
+      (gap) => typeof gap.skill === "string" && gap.skill.trim().length > 0 && gap.status !== "acquired",
+    )
     .sort((left, right) => priorityRank(left.importance) - priorityRank(right.importance));
 }
 
@@ -227,9 +236,9 @@ function buildLearningNextResponse(prompt: string, targetCareer: string, context
 
   const evidenceReason = firstGap.evidencePresent
     ? firstGap.currentLevel
-      ? `Your profile has evidence at ${firstGap.currentLevel}, but it is below the configured target.`
+      ? `Your profile has evidence at ${firstGap.currentLevel}, but the career needs a higher level.`
       : `Your profile or resume contains evidence for ${firstGap.skill}, but no proficiency level is recorded yet.`
-    : `No profile or resume evidence is currently mapped to ${firstGap.skill}.`;
+    : `Nothing in your profile shows ${firstGap.skill} yet.`;
   const priorityReason =
     firstGap.rationale &&
     !/no profile evidence|proficiency is not reported|reported level is below/i.test(firstGap.rationale)
@@ -253,11 +262,15 @@ export function buildCopilotResponse(
   if (intent === "skill_gaps") {
     const gaps = validGaps(context.skillGaps);
     if (!gaps.length)
-      return `I do not have current skill-gap data for your ${targetCareer} profile yet. Please open Skill Intelligence after your profile data loads.`;
-    return `For your ${targetCareer} profile, the current configured gaps are:\n\n${gaps
+      return context.skillGaps
+        ? `You meet every skill level GLIDE lists for ${targetCareer}. Well done! Now show it: a finished project counts more than another course.`
+        : `I do not have current skill-gap data for your ${targetCareer} profile yet. Please open Skill Intelligence after your profile data loads.`;
+    return `These are the gaps that matter most for ${targetCareer}:\n\n${gaps
       .slice(0, 3)
-      .map((gap) => `- **${gap.skill}** (${gap.importance || "configured"} priority)`)
-      .join("\n")}\n\nThese are profile-based requirements, not employment guarantees.`;
+      .map((gap) => `- **${gap.skill}** (${gap.importance || "normal"} priority)`)
+      .join(
+        "\n",
+      )}\n\nThey come from comparing your profile with what the career needs, and closing them doesn't guarantee a job.`;
   }
 
   if (intent === "next_move") {

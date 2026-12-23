@@ -60,7 +60,7 @@ test("distinguishes existing evidence from a missing skill", () => {
     skillGaps: [{ skill: "Statistics", importance: "high", evidencePresent: false }],
   });
   assert.match(existingEvidence, /contains evidence.*no proficiency level/i);
-  assert.match(missingEvidence, /No profile or resume evidence/i);
+  assert.match(missingEvidence, /Nothing in your profile shows Statistics yet/);
 });
 
 test("returns a concrete project recommendation without duplicated next wording", () => {

@@ -169,7 +169,8 @@ for (const person of PEOPLE)
       const level = page.getByLabel(`Level for ${person.skills[0]}`);
       await expect(level).toHaveValue("");
       await level.selectOption("Intermediate");
-      await expect(page.getByText("60%", { exact: true })).toBeVisible();
+      // Intermediate starts at 60%, and evidence can raise it to 75% at most.
+      await expect(page.getByText(/^(6\d|7[0-5])%$/).first()).toBeVisible();
       await page.getByLabel("Skill to add").selectOption({ label: "Mentoring" });
       await page.getByRole("button", { name: "Add skill" }).click();
       await expect(page.getByLabel("Level for Mentoring")).toBeVisible();

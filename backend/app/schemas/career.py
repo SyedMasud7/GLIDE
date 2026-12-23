@@ -34,6 +34,7 @@ class CareerRecommendationResponse(BaseModel):
     missing_skills: list[str] = Field(default_factory=list, alias="missingSkills")
     reasons: list[str] = Field(default_factory=list)
     explanation: str
+    career_description: str | None = Field(default=None, alias="careerDescription")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -43,7 +44,6 @@ class CareerRecommendationsResponse(BaseModel):
 
 
 class CareerMatchResponse(CareerRecommendationResponse):
-    career_description: str | None = Field(default=None, alias="careerDescription")
     typical_experience_level: str | None = Field(default=None, alias="typicalExperienceLevel")
 
     model_config = ConfigDict(populate_by_name=True)
@@ -107,3 +107,16 @@ class ReadinessHistoryPoint(BaseModel):
 class ReadinessHistoryResponse(BaseModel):
     career: str | None
     points: list[ReadinessHistoryPoint]
+
+
+class SkillStrengthItem(BaseModel):
+    skill: str
+    level: str | None
+    percent: float | None
+    evidence: list[str]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SkillStrengthResponse(BaseModel):
+    skills: list[SkillStrengthItem]

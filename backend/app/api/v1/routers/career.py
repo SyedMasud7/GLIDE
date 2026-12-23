@@ -19,6 +19,8 @@ from app.schemas.career import (
     CareerScoreComponents,
     CareerSkillGapResponse,
     CareerSkillGapsResponse,
+    SkillStrengthItem,
+    SkillStrengthResponse,
 )
 from app.services.career.history import readiness_history, record_readiness
 from app.services.career.engine import (
@@ -29,6 +31,7 @@ from app.services.career.engine import (
     load_careers,
     load_profile_evidence,
 )
+from app.services.career.skill_strength import skill_strengths
 
 router = APIRouter(prefix="/career", tags=["career"])
 
@@ -62,9 +65,9 @@ def _recommendation(evaluation, *, detailed: bool = False):
         missingSkills=evaluation.missing_skills,
         reasons=evaluation.reasons,
         explanation=evaluation.explanation,
+        careerDescription=evaluation.career.description,
     )
     if detailed:
-        data["careerDescription"] = evaluation.career.description
         data["typicalExperienceLevel"] = evaluation.career.typical_experience_level
         return CareerMatchResponse(**data)
     return CareerRecommendationResponse(**data)
@@ -103,6 +106,17 @@ def career_readiness_history(
             for point in points
         ],
     )
+
+
+@router.get("/skill-strength", response_model=SkillStrengthResponse)
+def career_skill_strength(
+    account: IndividualAccount = Depends(get_current_individual),
+    db: Session = Depends(get_db),
+) -> SkillStrengthResponse:
+    """Each skill's own level, moved within that level by projects and resume evidence."""
+
+    strengths = skill_strengths(_profile_or_404(db, account))
+    return SkillStrengthResponse(skills=[SkillStrengthItem.model_validate(item) for item in strengths])
 
 
 @router.get("/{career_id}/match", response_model=CareerMatchResponse)

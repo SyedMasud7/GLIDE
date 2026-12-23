@@ -23,7 +23,17 @@ const INDIVIDUAL_PAGES = [
   "copilot",
   "settings",
 ];
-const ORGANISATION_PAGES = ["", "talent", "demand", "workforce", "market", "signals", "radar", "settings"];
+const ORGANISATION_PAGES = [
+  "",
+  "talent",
+  "demand",
+  "workforce",
+  "market",
+  "signals",
+  "radar",
+  "copilot",
+  "settings",
+];
 const SIZES = {
   desktop: { width: 1440, height: 900 },
   tablet: { width: 820, height: 1180 },

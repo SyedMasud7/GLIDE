@@ -15,6 +15,7 @@ import { OrgMarketIntelligence } from "./pages/organisation/OrgMarketIntelligenc
 import { FutureSkillSignals } from "./pages/organisation/FutureSkillSignals";
 import { TalentGapRadar } from "./pages/organisation/TalentGapRadar";
 import { OrgSettings } from "./pages/organisation/OrgSettings";
+import { OrgCopilot } from "./pages/organisation/OrgCopilot";
 import { OrgOnboarding } from "./pages/organisation/OrgOnboarding";
 import {
   InstitutionCohorts,
@@ -200,6 +201,7 @@ function App() {
                   <ByOrganisationType business={<TalentGapRadar />} institution={<InstitutionGapRadar />} />
                 }
               />
+              <Route path="copilot" element={<OrgCopilot />} />
               <Route path="settings" element={<OrgSettings />} />
             </Route>
 

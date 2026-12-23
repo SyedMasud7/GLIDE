@@ -166,6 +166,12 @@ export function GlobalSearch({ isOpen, onClose }: { isOpen: boolean; onClose: ()
       category: "Strategy",
     },
     {
+      title: "AI Copilot",
+      url: "/organisation-portal/copilot",
+      icon: <Sparkles className="w-4 h-4" />,
+      category: "Strategy",
+    },
+    {
       title: pages.settings,
       url: "/organisation-portal/settings",
       icon: <Settings className="w-4 h-4" />,

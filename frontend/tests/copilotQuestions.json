@@ -1,0 +1,294 @@
+{
+  "career": {
+    "readiness": [
+      "could i survive a real job right now",
+      "give me a verdict on my profile",
+      "how well prepared am i for data roles",
+      "is my score good or bad",
+      "am i employable",
+      "how good are my chances",
+      "show me my overall score",
+      "what drags my score down"
+    ],
+    "score_method": [
+      "explain the maths behind my score",
+      "why did i get this percentage",
+      "is this percentage random",
+      "how do you work out these scores",
+      "what does 80 percent readiness mean",
+      "which things affect my score"
+    ],
+    "learn": [
+      "what new skill would help me most",
+      "i finished my exams, what do i learn",
+      "find me a course to begin with",
+      "which skill gives the most benefit",
+      "what's a useful thing to learn this week",
+      "give me a course for beginners",
+      "what should be my first topic"
+    ],
+    "study_plan": [
+      "build me a routine for the next 5 weeks",
+      "i am busy with college, how do i plan learning",
+      "set a weekly target for me",
+      "i need a plan for 45 days",
+      "help me make a timetable",
+      "how do i prepare in one month"
+    ],
+    "gaps": [
+      "what skills would a recruiter find missing",
+      "list everything i lack",
+      "what else is needed for my dream role",
+      "what is my biggest weakness",
+      "which skills should i work on for this job",
+      "what do i not have yet"
+    ],
+    "strengths": [
+      "what is my strongest area",
+      "tell me what i'm already good at",
+      "what are my top skills",
+      "what skills am i strong in",
+      "my best abilities",
+      "what do i know well"
+    ],
+    "careers": [
+      "recommend a profession for me",
+      "are there jobs close to my skills",
+      "i am not happy with my career choice",
+      "what job is best for my profile",
+      "what are my career options",
+      "should i switch careers"
+    ],
+    "market": [
+      "how are hiring trends in india",
+      "is there a lot of demand for ai people",
+      "are jobs growing or falling",
+      "what is the future of my career",
+      "what's the job market like for freshers",
+      "is hiring slow this year",
+      "which skills are hot now"
+    ],
+    "project": [
+      "i need something to build for practice",
+      "what would be a good college project",
+      "recommend a project using python and sql",
+      "any project suggestions",
+      "what's a cool thing to build",
+      "i have to submit a project, any ideas"
+    ],
+    "certifications": [
+      "does a certificate matter to recruiters",
+      "which certificate should i do first",
+      "suggest something certified",
+      "which certificates are respected",
+      "best online certifications",
+      "do i need a certification"
+    ],
+    "interview": [
+      "give me a practice interview",
+      "how should i get ready for tomorrow's interview",
+      "what do interviewers usually ask",
+      "start a mock interview",
+      "help me practise for hr questions",
+      "what questions will they ask me"
+    ],
+    "resume": [
+      "check my resume",
+      "how to make my cv stand out",
+      "do i need a photo in my resume",
+      "how is my resume",
+      "tips to write a resume",
+      "make my resume shorter"
+    ],
+    "portfolio": [
+      "help me set up a portfolio",
+      "how do i put my projects online",
+      "how should my portfolio look",
+      "can i share my portfolio link"
+    ],
+    "simulator": [
+      "show me what happens if i learn three new skills",
+      "can i test my future score",
+      "what if i get a certification",
+      "how much would my score go up with docker"
+    ],
+    "job_search": [
+      "how can a student find an internship",
+      "tips to get hired without experience",
+      "how do i ask an alumni for help",
+      "where can i apply for jobs",
+      "write a message to a recruiter for me",
+      "how do freshers find work"
+    ],
+    "placement_prep": [
+      "what should i practise for the aptitude test",
+      "how do i get ready for campus drives",
+      "tips for gd round",
+      "when placements start what should i do",
+      "help with aptitude",
+      "how do i prepare for the group discussion"
+    ],
+    "soft_skills": [
+      "how do i stop being nervous when i speak",
+      "i want to improve my spoken english",
+      "how do i explain my project in viva",
+      "how can i be more confident",
+      "i get scared of presentations",
+      "how to improve communication"
+    ],
+    "higher_studies": [
+      "is it better to do mtech",
+      "should i study abroad after this degree",
+      "degree or work experience",
+      "mtech or job",
+      "is studying abroad a good idea",
+      "do i need a phd"
+    ],
+    "salary": [
+      "what is a fair salary for me",
+      "tell me the pay range",
+      "how do i discuss salary with hr",
+      "how much salary can i expect",
+      "what does this job pay",
+      "highest paying jobs for me"
+    ],
+    "help": [
+      "what are the things you know",
+      "i'm new, how does this work",
+      "give me some example questions",
+      "what can i do on this website",
+      "help",
+      "what should i ask you"
+    ],
+    "privacy": [
+      "where does my data go",
+      "can my teacher see this chat",
+      "is my resume private",
+      "who can see my details"
+    ]
+  },
+  "organisation": {
+    "overview": [
+      "what's the state of the college",
+      "can i get a short report",
+      "tell the board how we are doing",
+      "give me a quick picture of the college",
+      "i need a summary for the hod meeting",
+      "what are the main numbers"
+    ],
+    "readiness": [
+      "are cse final years ready for jobs",
+      "how good is civil",
+      "readiness of second years",
+      "how prepared are our final years",
+      "is ISE doing okay",
+      "tell me how ready AE students are"
+    ],
+    "ranking": [
+      "which programme is ahead of the others",
+      "ise vs cse",
+      "who has the lowest readiness among departments",
+      "which department performs best",
+      "who is at the bottom",
+      "civil or mechanical, which is better"
+    ],
+    "gaps": [
+      "what do our students need to improve",
+      "major skill shortages",
+      "weak skills in ECE",
+      "which skills do our students lack",
+      "show gaps for CSE",
+      "what are the critical skills we are missing"
+    ],
+    "strengths": [
+      "what do our students do well",
+      "which skills are already good",
+      "what are our best skills",
+      "where are our students strong"
+    ],
+    "training": [
+      "what kind of workshop would help",
+      "plan a training for ai and ml",
+      "which free courses can we give",
+      "what training do you suggest",
+      "which course should we start for ECE",
+      "what should we train students in first"
+    ],
+    "roles": [
+      "what careers can our students go into",
+      "job roles for mechanical students",
+      "which role are they least ready for",
+      "which careers suit our students best",
+      "what jobs can AI & DS students get",
+      "role with the best readiness"
+    ],
+    "placements": [
+      "how many students got jobs",
+      "what's the median package",
+      "ece placements",
+      "which branch had the best placement",
+      "what is our placement rate",
+      "how many offers did CSE get",
+      "highest salary this year"
+    ],
+    "market": [
+      "are companies hiring this year",
+      "jobs in bengaluru",
+      "what is the hiring forecast",
+      "how is the job market now",
+      "is hiring growing in our city",
+      "what is the forecast for jobs"
+    ],
+    "future": [
+      "what should we teach in the coming years",
+      "new topics for the curriculum",
+      "which emerging skills should we teach",
+      "what should we add to our curriculum"
+    ],
+    "progress": [
+      "how many students completed projects",
+      "certificate percentage",
+      "how many students have certificates",
+      "are students finishing projects"
+    ],
+    "headcount": [
+      "how many students in ISE",
+      "total students",
+      "what is our total student count",
+      "how many students are in ECE"
+    ],
+    "action_plan": [
+      "what steps should we take",
+      "how do we get more students placed",
+      "what's the first thing to fix",
+      "what do you advise us to do",
+      "how can we increase readiness",
+      "what is our next step"
+    ],
+    "data_source": [
+      "is this information true",
+      "are these figures from real students",
+      "is the data genuine",
+      "where are these numbers from"
+    ],
+    "method": [
+      "how do you measure readiness",
+      "how is a gap decided",
+      "explain how readiness is calculated",
+      "what does readiness mean"
+    ],
+    "upload": [
+      "how can i give you our actual results",
+      "change number of students in cse",
+      "how do i upload our data",
+      "where do i change the programmes"
+    ],
+    "individuals": [
+      "which student scored the least",
+      "show me names",
+      "who are the toppers",
+      "give me the details of a student"
+    ],
+    "help": ["what are you for", "give me ideas on what to ask", "how can you help me", "what do you do"]
+  }
+}

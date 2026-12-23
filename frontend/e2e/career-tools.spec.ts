@@ -74,6 +74,35 @@ test("Copilot answers from the signed-in profile", async ({ page, request }) => 
   await expect(page.getByText(/Data Analysis|Tableau|Cloud Computing/).last()).toBeVisible();
 });
 
+test("levels stay editable when all are set, and projects raise a skill within its level", async ({
+  page,
+  request,
+}) => {
+  const account = await createJobSeeker(request);
+  const headers = authHeader(account);
+  const { skills } = await (await request.get(`${API_URL}/individual/profile`, { headers })).json();
+  for (const skill of skills)
+    await request.patch(`${API_URL}/individual/profile/skills/${skill.id}`, {
+      headers,
+      data: { proficiencyLevel: "Intermediate" },
+    });
+  await request.post(`${API_URL}/individual/portfolio/projects`, {
+    headers,
+    data: { title: "My project", skills: ["Python"], isPublic: true },
+  });
+  await signIn(page, account);
+  await page.goto("/skills");
+  const strengths = page
+    .locator("div", { has: page.getByRole("heading", { name: "Core Strengths" }) })
+    .last();
+  await expect(strengths.getByText("1 project", { exact: true })).toBeVisible();
+  // The skill with a project comes first and is above the flat value of its level.
+  const values = (await strengths.getByText(/^[\d.]+%$/).allTextContents()).map(Number.parseFloat);
+  expect(values[0]).toBeGreaterThan(values[values.length - 1]);
+  expect(values[0]).toBeGreaterThan(60);
+  await expect(page.getByLabel("Level for Python")).toHaveValue("Intermediate");
+});
+
 test("certifications for a data scientist link to official pages", async ({ page, request }) => {
   await signIn(page, await createJobSeeker(request, "data_analyst"));
   await page.goto("/certifications");
